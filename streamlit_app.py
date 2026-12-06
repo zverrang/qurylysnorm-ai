@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+from streamlit.components.v1 import iframe as st_iframe
 
 from qn import auth
 from qn.ai import AI
@@ -63,24 +64,27 @@ a{color:var(--qn-brass)}
 code{background:rgba(217,164,91,.10);color:#E9C98F;border-radius:6px}
 [data-testid="stCaptionContainer"], .qn-meta{color:var(--qn-muted)!important;font-size:13px}
 
-/* --- hero --- */
-.qn-hero{position:relative;padding:54px 0 30px;animation:qnRise .7s cubic-bezier(.2,.7,.2,1) both}
-.qn-hero-plan{position:absolute;right:-5%;top:-36px;width:64%;height:132%;pointer-events:none;
-  background:url("app/static/plan.png") right center/contain no-repeat;opacity:.15;
-  filter:invert(1) grayscale(1) contrast(1.15);mix-blend-mode:screen;
-  -webkit-mask-image:linear-gradient(90deg,transparent 0%,#000 58%);
-  mask-image:linear-gradient(90deg,transparent 0%,#000 58%)}
-.qn-kicker{position:relative;font-size:11px;font-weight:600;letter-spacing:.24em;text-transform:uppercase;color:var(--qn-brass);margin-bottom:20px}
-.qn-hero h1{position:relative;margin:0 0 18px;max-width:760px;font-size:clamp(42px,6.4vw,78px);line-height:1.0;text-wrap:balance}
-.qn-rule{position:relative;width:64px;height:1px;background:var(--qn-brass);margin:0 0 22px;opacity:.9}
-.qn-hero p{position:relative;max-width:600px;margin:0;font-size:16px;line-height:1.6;color:var(--qn-muted)}
+/* --- 3D hero on the login screen --- */
+.stApp:has([data-testid="stForm"]) .block-container{max-width:100%;padding:0 0 2.5rem}
+.stApp:has([data-testid="stForm"]) [data-testid="stElementContainer"]:has([data-testid="stIFrame"]){
+  height:auto!important;flex:0 0 auto!important;margin-top:-16px}
+.stApp:has([data-testid="stForm"]) [data-testid="stIFrame"]{
+  display:block;width:100vw;max-width:100vw;height:clamp(400px,66vh,700px)!important;
+  margin:0 0 0 calc(50% - 50vw);border:0;background:#0B0A09}
 @keyframes qnRise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion: reduce){.qn-hero{animation:none}}
 
 /* --- login card --- */
-[data-testid="stForm"]{max-width:430px;background:rgba(20,18,16,.72);border:1px solid var(--qn-line);
-  border-radius:16px;padding:22px 22px 8px;backdrop-filter:blur(10px);
-  box-shadow:0 40px 90px -50px #000;animation:qnRise .8s .1s cubic-bezier(.2,.7,.2,1) both}
+[data-testid="stForm"]{max-width:430px;margin:-150px auto 0;position:relative;z-index:5;
+  background:rgba(16,14,12,.82);border:1px solid rgba(242,238,232,.14);
+  border-radius:18px;padding:24px 24px 10px;
+  -webkit-backdrop-filter:blur(18px) saturate(120%);backdrop-filter:blur(18px) saturate(120%);
+  box-shadow:0 50px 110px -40px #000,0 0 0 1px rgba(217,164,91,.10) inset;
+  animation:qnRise .85s .15s cubic-bezier(.2,.7,.2,1) both}
+@media (prefers-reduced-motion: reduce){[data-testid="stForm"]{animation:none}}
+@media (max-width:900px){
+  .stApp:has([data-testid="stForm"]) [data-testid="stIFrame"]{height:clamp(360px,54vh,540px)!important}
+  [data-testid="stForm"]{margin-top:-96px;width:calc(100% - 28px)}
+}
 
 /* --- controls --- */
 [data-testid="stBaseButton-primary"],[data-testid="stBaseButton-primaryFormSubmit"]{
@@ -124,7 +128,6 @@ code{background:rgba(217,164,91,.10);color:#E9C98F;border-radius:6px}
   background:rgba(217,164,91,.06);border-radius:0 8px 8px 0}
 .qn-src{font-size:13px;color:var(--qn-muted);margin:2px 0}
 
-@media (max-width:900px){.qn-hero-plan{display:none}.qn-hero{padding-top:34px}}
 </style>
 """, unsafe_allow_html=True)
 
@@ -176,15 +179,7 @@ L = ss.lang
 # logins are lower-case; UPPER_CASE names under [users] are settings pasted below the section by mistake
 users = {k: v for k, v in dict(secret("users", {}) or {}).items() if not k.isupper()}
 if users and not ss.user:
-    st.markdown(f"""
-    <div class="qn-hero">
-      <div class="qn-hero-plan"></div>
-      <div class="qn-kicker">{t(L, 'hero_kicker')}</div>
-      <h1>{t(L, 'hero_title')}</h1>
-      <div class="qn-rule"></div>
-      <p>{t(L, 'hero_sub')}</p>
-    </div>
-    """, unsafe_allow_html=True)
+    st_iframe(f"app/static/hero3d.html?lang={L}", height=680, scrolling=False)
     with st.form("login", border=True):
         st.subheader(t(L, "login_title"))
         u = st.text_input(t(L, "login"), autocomplete="username")

@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="kk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QurylysNorm AI — 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Manrope:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0;height:100%;background:transparent;overflow:hidden}
+  body{font-family:"Manrope",system-ui,sans-serif;-webkit-font-smoothing:antialiased;position:relative}
+  #c{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1}
+  .scrim{position:absolute;inset:0;z-index:2;pointer-events:none;
+    background:
+      linear-gradient(90deg,rgba(11,10,9,.90) 0%,rgba(11,10,9,.52) 26%,rgba(11,10,9,0) 52%),
+      linear-gradient(0deg,rgba(11,10,9,.72) 0%,rgba(11,10,9,0) 30%)}
+  .vignette{position:absolute;inset:0;z-index:2;pointer-events:none;
+    background:radial-gradient(125% 95% at 62% 42%,transparent 50%,rgba(0,0,0,.42) 100%)}
+  .hero{position:absolute;z-index:3;left:clamp(20px,5vw,68px);top:clamp(26px,7vh,74px);max-width:620px;
+    color:#F2EEE8;pointer-events:none}
+  .kicker{font-size:11px;font-weight:600;letter-spacing:.24em;text-transform:uppercase;color:#D9A45B;margin-bottom:18px}
+  h1{font-family:"Cormorant Garamond",Georgia,serif;font-weight:500;font-size:clamp(38px,6.4vw,72px);
+    line-height:.98;letter-spacing:-.01em;margin:0 0 18px;text-wrap:balance}
+  .rule{width:56px;height:1px;background:#D9A45B;opacity:.9;margin:0 0 20px}
+  .sub{font-size:15px;line-height:1.62;color:#B7AFA4;max-width:470px;margin:0}
+  .badge3d{position:absolute;z-index:3;right:20px;top:20px;font-size:10px;letter-spacing:.22em;
+    text-transform:uppercase;color:#8A837A;border:1px solid rgba(242,238,232,.16);
+    border-radius:999px;padding:5px 10px;pointer-events:none}
+  .no3d #c{display:none}
+  .no3d{background:linear-gradient(180deg,rgba(11,10,9,.6),rgba(11,10,9,.9)),url("./plan.png") right center/contain no-repeat}
+  @media (max-width:640px){
+    .hero{top:24px;left:20px;right:20px}
+    .sub{font-size:14px;max-width:100%}
+    .badge3d{display:none}
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="scrim"></div>
+<div class="vignette"></div>
+<div class="badge3d">3D · ҚН/СП</div>
+<div class="hero">
+  <div class="kicker" id="k"></div>
+  <h1 id="t"></h1>
+  <div class="rule"></div>
+  <p class="sub" id="s"></p>
+</div>
+
+<script type="module">
+import * as THREE from "./vendor/three.module.min.js";
+
+const lang = new URLSearchParams(location.search).get("lang") === "ru" ? "ru" : "kk";
+const TXT = {
+  kk: {
+    k: "ҚН/СП · Қазақстан",
+    t: "Жоспардың ішіне еніңіз",
+    s: "ЖИ қабат жоспарын оқып, оны ҚН/СП талаптарымен салыстырады. Нәтиже — нақты мәселе, норма және шешім.",
+  },
+  ru: {
+    k: "ҚН/СП · Казахстан",
+    t: "Загляните внутрь плана",
+    s: "ИИ читает план этажа и сверяет его с требованиями ҚН/СП. На выходе — конкретная проблема, норма и решение.",
+  },
+};
+const tx = TXT[lang];
+document.getElementById("k").textContent = tx.k;
+document.getElementById("t").textContent = tx.t;
+document.getElementById("s").textContent = tx.s;
+
+const canvas = document.getElementById("c");
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+} catch (e) {
+  document.body.classList.add("no3d");
+  throw e;
+}
+renderer.setClearColor(0x000000, 0);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.42;
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x0b0a09, 0.026);
+
+const camera = new THREE.PerspectiveCamera(43, 1, 0.05, 120);
+
+/* ---------- materials ---------- */
+const M = {
+  floor: new THREE.MeshStandardMaterial({ color: 0x3c2d21, roughness: 0.72, metalness: 0.08 }),
+  base:  new THREE.MeshStandardMaterial({ color: 0x171310, roughness: 1 }),
+  wall:  new THREE.MeshStandardMaterial({ color: 0x5f5041, roughness: 0.94, metalness: 0 }),
+  wall2: new THREE.MeshStandardMaterial({ color: 0x6e5c48, roughness: 0.92 }),
+  wood:  new THREE.MeshStandardMaterial({ color: 0x533a26, roughness: 0.85 }),
+  fabric:new THREE.MeshStandardMaterial({ color: 0x60503f, roughness: 1 }),
+  stone: new THREE.MeshStandardMaterial({ color: 0x4e4941, roughness: 0.65 }),
+  glow:  new THREE.MeshBasicMaterial({ color: 0xb9cfe0 }),
+  brass: new THREE.MeshBasicMaterial({ color: 0xe0ae67, transparent: true, opacity: 0.6 }),
+  line:  new THREE.LineBasicMaterial({ color: 0xe8bb82, transparent: true, opacity: 0.34 }),
+};
+
+const WALL_H = 2.72, T = 0.16;
+
+function wall(x1, z1, x2, z2, h = WALL_H, mat = M.wall) {
+  const dx = x2 - x1, dz = z2 - z1;
+  const len = Math.hypot(dx, dz);
+  if (len < 0.001) return null;
+  const geo = new THREE.BoxGeometry(len, h, T);
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set((x1 + x2) / 2, h / 2, (z1 + z2) / 2);
+  m.rotation.y = -Math.atan2(dz, dx);
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo), M.line);
+  m.add(edges);
+  return m;
+}
+
+const plan = new THREE.Group();
+scene.add(plan);
+
+/* outer shell */
+[[0,0,10.4,0],[10.4,0,10.4,7.2],[10.4,7.2,0,7.2],[0,7.2,0,0]].forEach(s => plan.add(wall(...s)));
+
+/* corridor left wall (x=4.0) with door gaps */
+[[0,2.8],[3.6,4.4],[5.0,6.0],[6.7,7.2]].forEach(([a,b]) => plan.add(wall(4.0,a,4.0,b, WALL_H, M.wall2)));
+/* corridor right wall (x=5.6) */
+[[0,3.0],[3.8,5.4],[6.2,7.2]].forEach(([a,b]) => plan.add(wall(5.6,a,5.6,b)));
+
+/* partitions */
+plan.add(wall(0,3.8,2.4,3.8));
+plan.add(wall(3.4,3.8,4.0,3.8));
+plan.add(wall(5.6,3.8,10.4,3.8));
+plan.add(wall(0,5.4,4.0,5.4, WALL_H, M.wall2));
+
+/* floors */
+const floorGeo = new THREE.PlaneGeometry(10.4, 7.2);
+const floor = new THREE.Mesh(floorGeo, M.floor);
+floor.rotation.x = -Math.PI / 2;
+floor.position.set(5.2, 0, 3.6);
+plan.add(floor);
+
+const slab = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.18, 8.0), M.base);
+slab.position.set(5.2, -0.1, 3.6);
+plan.add(slab);
+
+/* soft rug */
+const rug = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 2.3), new THREE.MeshStandardMaterial({ color: 0x211a14, roughness: 1 }));
+rug.rotation.x = -Math.PI / 2;
+rug.position.set(1.9, 0.012, 1.5);
+plan.add(rug);
+
+/* corridor guide light */
+const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.045, 6.6), new THREE.MeshBasicMaterial({ color: 0xd9a45b, transparent: true, opacity: 0.22 }));
+strip.rotation.x = -Math.PI / 2;
+strip.position.set(4.8, 0.015, 3.6);
+plan.add(strip);
+
+/* windows on the right facade */
+[1.5, 5.4].forEach(z => {
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.5), M.glow);
+  pane.rotation.y = -Math.PI / 2;
+  pane.position.set(10.31, 1.62, z);
+  plan.add(pane);
+});
+/* one cool window on the left facade */
+const pane2 = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.4), M.glow);
+pane2.rotation.y = Math.PI / 2;
+pane2.position.set(0.09, 1.6, 1.4);
+plan.add(pane2);
+
+/* ---------- furniture ---------- */
+function box(w, h, d, x, y, z, mat = M.wood, ry = 0) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  m.rotation.y = ry;
+  plan.add(m);
+  return m;
+}
+/* living room */
+box(2.2, 0.42, 0.9, 1.7, 0.21, 1.0, M.fabric);
+box(2.2, 0.62, 0.22, 1.7, 0.55, 0.62, M.fabric);
+box(1.1, 0.32, 0.62, 2.1, 0.16, 2.5, M.wood);
+box(1.5, 0.02, 0.9, 2.1, 0.33, 2.5, M.stone);
+/* kitchen */
+box(2.6, 0.88, 0.62, 1.6, 0.44, 0.41, M.wood);
+box(0.62, 0.9, 2.2, 0.41, 0.45, 4.55, M.wood);
+/* dining */
+box(1.1, 0.74, 0.75, 3.0, 0.37, 4.7, M.wood);
+/* bedroom */
+box(1.72, 0.42, 2.12, 8.1, 0.21, 1.9, M.wood);
+box(1.62, 0.16, 1.95, 8.1, 0.5, 1.95, M.fabric);
+box(0.5, 1.9, 1.7, 9.9, 0.95, 0.9, M.wood);
+/* study */
+box(1.9, 0.74, 0.7, 7.4, 0.37, 6.4, M.wood);
+box(0.65, 0.45, 0.65, 7.4, 0.22, 5.7, M.fabric);
+/* bath */
+box(1.5, 0.55, 0.75, 1.0, 0.28, 6.65, M.stone);
+
+/* ---------- light ---------- */
+scene.add(new THREE.HemisphereLight(0x9c7d5e, 0x171310, 2.5));
+
+const key = new THREE.DirectionalLight(0xfff0d8, 1.9);
+key.position.set(-6, 16, 9);
+scene.add(key);
+const rim = new THREE.DirectionalLight(0xa8c2da, 1.15);
+rim.position.set(12, 8, -10);
+scene.add(rim);
+
+function lamp(x, y, z, color = 0xffb06a, intensity = 12, dist = 8) {
+  const l = new THREE.PointLight(color, intensity, dist, 2);
+  l.position.set(x, y, z);
+  scene.add(l);
+  return l;
+}
+const lamps = [
+  lamp(2.4, 2.5, 1.6, 0xffd2a4, 9),
+  lamp(2.4, 2.5, 5.9, 0xffc490, 7),
+  lamp(8.0, 2.5, 2.0, 0xffd2a4, 8),
+  lamp(8.0, 2.5, 5.8, 0xffd8b0, 6),
+  lamp(4.8, 2.35, 3.6, 0xffe0bc, 4, 6),
+];
+const cool = lamp(9.9, 1.7, 1.5, 0x8fa6b8, 4, 5);
+cool.intensity = 4;
+
+/* ---------- camera: slow dollhouse orbit ---------- */
+const CENTER = new THREE.Vector3(5.2, 0.9, 3.6);
+const START = { r: 13.5, phi: 0.18, theta: 0.58 };
+const END = { r: 18.5, phi: 0.80, theta: 0.28 };
+const LOOK = { dx: -2.55, dy: 0.95 };
+const DUR = 7.5;
+
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const pointer = { x: 0, y: 0 };
+addEventListener("pointermove", e => {
+  pointer.x = (e.clientX / innerWidth) * 2 - 1;
+  pointer.y = (e.clientY / innerHeight) * 2 - 1;
+}, { passive: true });
+
+function smooth(x) { return x * x * (3 - 2 * x); }
+function lerp(a, b, k) { return a + (b - a) * k; }
+
+let t0 = performance.now();
+let visible = true;
+
+function resize() {
+  const w = canvas.clientWidth || innerWidth;
+  const h = canvas.clientHeight || innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(document.body);
+resize();
+
+const pos = new THREE.Vector3();
+const look = new THREE.Vector3();
+
+function place(t) {
+  const k = smooth(Math.min(t / DUR, 1));
+  const r = lerp(START.r, END.r, k);
+  const phi = lerp(START.phi, END.phi, k) + pointer.y * 0.045 * k;
+  const drift = Math.sin(Math.max(0, t - DUR) * 0.13) * 0.16;
+  const theta = lerp(START.theta, END.theta, k) + drift * k + pointer.x * 0.10 * k;
+  const sp = Math.sin(phi);
+  pos.set(
+    CENTER.x + r * sp * Math.sin(theta),
+    CENTER.y + r * Math.cos(phi),
+    CENTER.z + r * sp * Math.cos(theta)
+  );
+  look.set(CENTER.x + LOOK.dx, CENTER.y - LOOK.dy, CENTER.z - 0.25);
+  camera.position.copy(pos);
+  camera.lookAt(look);
+}
+
+function frame(now) {
+  if (!visible) { requestAnimationFrame(frame); return; }
+  const t = (now - t0) / 1000;
+  place(t);
+
+  lamps.forEach((l, i) => {
+    l.intensity = l.userData.base ?? (l.userData.base = l.intensity);
+    l.intensity *= 0.94 + Math.sin(t * 0.7 + i * 1.7) * 0.06;
+  });
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+if (reduce) {
+  place(DUR);
+  renderer.render(scene, camera);
+} else {
+  requestAnimationFrame(frame);
+}
+
+new IntersectionObserver(entries => { visible = entries[0].isIntersecting; }, { threshold: 0.05 }).observe(document.body);
+document.addEventListener("visibilitychange", () => { visible = !document.hidden; });
+addEventListener("resize", resize);
+
+/* small hook to verify the scene is alive */
+window.__qn = {
+  get triangles() { return renderer.info.render.triangles; },
+  get calls() { return renderer.info.render.calls; },
+  get pos() { return camera.position.toArray().map(n => +n.toFixed(2)); },
+  get lang() { return lang; },
+  get box() {
+    const b = new THREE.Box3().setFromObject(plan);
+    const xs = [], ys = [];
+    for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
+      const v = new THREE.Vector3(x, y, z).project(camera);
+      xs.push(v.x); ys.push(v.y);
+    }
+    return { ndcX: [Math.min(...xs).toFixed(2), Math.max(...xs).toFixed(2)], ndcY: [Math.min(...ys).toFixed(2), Math.max(...ys).toFixed(2)] };
+  },
+};
+</script>
+</body>
+</html>
