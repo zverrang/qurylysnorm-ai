@@ -73,9 +73,10 @@ class NormIndex:
             return [int(i) for i in idx[0] if i >= 0]
         return list(np.argsort(-(self.vectors @ qv))[:n])
 
-    def search(self, query: str, qv: np.ndarray, k: int = 6, lang: str | None = None, codes: list[str] | None = None) -> list[dict]:
+    def search(self, query: str, qv: np.ndarray | None, k: int = 6, lang: str | None = None, codes: list[str] | None = None) -> list[dict]:
+        """qv=None: no query vector (no Gemini key or no quota) — BM25 alone."""
         n = min(60, len(self.chunks))
-        dense = self._dense(qv, n)
+        dense = self._dense(qv, n) if qv is not None else []
         sparse = list(np.argsort(-self.bm25.scores(tokens(query)))[:n])
         score: dict[int, float] = {}
         for rank, i in enumerate(dense):

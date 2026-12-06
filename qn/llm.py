@@ -14,7 +14,8 @@ EMBED_DIM = 768
 # preferred names first; when none is offered the newest matching model from the account's list is used
 # 3.6-flash: reads a plan in ~15 s on the free tier; 3.7/3.8 were tried and answered in minutes or timed out (2026-12)
 CHAT_PREFS = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-flash-latest"]
-FALLBACKS = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.7-flash", "gemini-3.1-flash-lite"]
+# the free tier gives each flash model only ~20 requests a day; flash-lite has more, 3.7 is slow, so it goes last
+FALLBACKS = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-3.7-flash"]
 EMBED_PREFS =["gemini-embedding-2", "gemini-embedding-001"]
 
 
@@ -79,6 +80,8 @@ class LLM:
                 return fn()
             except errors.ClientError as e:  # 4xx
                 if getattr(e, "code", None) != 429 or attempt == tries - 1:
+                    raise
+                if "PerDay" in str(e):  # the day's quota is spent: waiting will not help, go to the spare model at once
                     raise
                 m = re.search(r"retry in ([\d.]+)s|\"retryDelay\": \"(\d+)s\"", str(e))
                 wait = float(next(g for g in m.groups() if g)) + 1 if m else delay

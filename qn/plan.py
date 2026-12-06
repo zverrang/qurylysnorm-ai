@@ -138,8 +138,11 @@ def norm_context(llm: LLM, index: NormIndex, reading: PlanReading, lang: str, bu
     qs = list(dict.fromkeys(qs))
     missing = [q for q in qs if q not in index.query_vectors]
     if missing:
-        index.query_vectors.update(zip(missing, llm.embed(missing)))
-    qv = [index.query_vectors[q] for q in qs]
+        try:
+            index.query_vectors.update(zip(missing, llm.embed(missing)))
+        except Exception:  # no embeddings available: those queries go by BM25 alone
+            pass
+    qv = [index.query_vectors.get(q) for q in qs]
     seen, out = set(), []
     for q, v in zip(qs, qv):
         for c in index.search(q, v, k=per_query):

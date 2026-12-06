@@ -14,6 +14,8 @@ import pandas as pd
 import streamlit as st
 
 from qn import auth
+from qn.ai import AI
+from qn.grok import GrokLLM
 from qn.i18n import BUILDINGS, KLASS, STATUS, t
 from qn.llm import LLM
 from qn.plan import Element, PlanReading, annotate, check_plan, norm_context, read_plan, to_png, verify
@@ -53,6 +55,11 @@ def get_llm(key: str, chat_model: str | None, embed_model: str | None) -> LLM:
 
 
 @st.cache_resource(show_spinner=False)
+def get_grok(key: str, model: str | None) -> GrokLLM:
+    return GrokLLM(key, model)
+
+
+@st.cache_resource(show_spinner=False)
 def get_index() -> NormIndex | None:
     if not (INDEX_DIR / "vectors.npy").exists():
         return None
@@ -87,7 +94,8 @@ if users and not ss.user:
             st.error(t(L, "login_bad"))
     st.stop()
 
-key = secret("GEMINI_API_KEY", "")
+gemini_key = secret("GEMINI_API_KEY", "")
+xai_key = secret("XAI_API_KEY", "")
 index = get_index()
 with st.sidebar:
     st.markdown("### QurylysNorm AI")
@@ -98,19 +106,41 @@ with st.sidebar:
             ss.user = None
             st.rerun()
 
-if not key:
+if not (gemini_key or xai_key):
     st.error(t(L, "no_key"))
     st.stop()
 if index is None:
     st.error(t(L, "no_index"))
     st.stop()
-try:
-    llm = get_llm(key, secret("CHAT_MODEL"), secret("EMBED_MODEL") or index.meta.get("embed_model"))
-except Exception as e:  # bad key, no network
-    st.error(f"{t(L, 'ai_error')} ({e.__class__.__name__})")
+
+providers, errors = {}, []
+if gemini_key:
+    try:
+        providers["Gemini"] = get_llm(gemini_key, secret("CHAT_MODEL"), secret("EMBED_MODEL") or index.meta.get("embed_model"))
+    except Exception as e:  # bad key, no network
+        errors.append(f"Gemini: {e.__class__.__name__}")
+if xai_key:
+    try:
+        providers["Grok"] = get_grok(xai_key, secret("GROK_MODEL"))
+    except Exception as e:
+        errors.append(f"Grok: {e.__class__.__name__}")
+if not providers:
+    st.error(f"{t(L, 'ai_error')} ({'; '.join(errors)})")
     st.stop()
+
+names = list(providers)
+ss.setdefault("provider", secret("DEFAULT_AI") if secret("DEFAULT_AI") in names else names[0])
 with st.sidebar:
-    st.caption(f"{t(L, 'model')}: {llm.chat_model} · {llm.embed_model}")
+    if len(names) > 1:
+        ss.provider = st.radio(t(L, "ai"), names, index=names.index(ss.provider) if ss.provider in names else 0,
+                               horizontal=True, help=t(L, "ai_spare"))
+    else:
+        ss.provider = names[0]
+    llm = AI(providers, [ss.provider] + [n for n in names if n != ss.provider], embedder=providers.get("Gemini"))
+    chosen = providers[ss.provider]
+    st.caption(f"{t(L, 'model')}: {ss.provider} · {chosen.chat_model} · {llm.embed_model}")
+    if "Gemini" not in providers:
+        st.caption(t(L, "bm25_only"))
     st.caption(f"{len(index.chunks)} {t(L, 'chunks')} · {len(index.sources)} ҚН/СП")
 
 st.title("QurylysNorm AI")
@@ -136,7 +166,7 @@ def run_check(reading: PlanReading, building: str, klass: str) -> None:
         meta = {"file": ss.file_name, "building_label": BUILDINGS[building][L], "klass": klass,
                 "summary": result.summary, "sources": index.sources}
         ss.update(reading=reading, ctx=ctx, findings=findings, summary=result.summary, marked=marked,
-                  docx=build_docx(L, meta, reading, findings, marked), checked_lang=L)
+                  docx=build_docx(L, meta, reading, findings, marked), checked_lang=L, check_model=llm.used_model)
         s.update(label=t(L, "done"), state="complete")
 
 
@@ -177,6 +207,8 @@ with tab_check:
                                use_container_width=True)
 
         st.subheader(t(L, "results"))
+        if ss.get("check_model"):
+            st.caption(f"{t(L, 'answered_by')}: {ss.check_model}")
         if ss.get("summary"):
             st.write(ss.summary)
         for i, f in enumerate(ss.findings, 1):
@@ -248,7 +280,7 @@ with tab_chat:
             st.markdown(q)
         with st.chat_message("assistant"):
             try:
-                qv = llm.embed([q])[0]
+                qv = llm.embed_one(q)
                 found = index.search(q, qv, k=8)
                 # make sure the answer language is represented
                 same = [c for c in found if c["lang"] == L]
@@ -263,6 +295,7 @@ with tab_chat:
                 prompt = f"FRAGMENTS:\n{context_block(found)}{plan}\n\nCONVERSATION SO FAR:\n{history}\n\nQUESTION: {q}"
                 lang_name = "қазақ тілінде" if L == "kk" else "на русском языке"
                 answer = st.write_stream(llm.stream(prompt, CHAT_SYSTEM.format(lang=lang_name)))
+                st.caption(f"{t(L, 'answered_by')}: {llm.used_model}")
                 with st.expander(t(L, "sources")):
                     for i, c in enumerate(found, 1):
                         st.markdown(f"<p class='qn-src'><b>[{i}] {html.escape(c['code'])}, п. {html.escape(c['clause'])}</b></p>",
@@ -285,7 +318,7 @@ with tab_base:
     sq = st.text_input(t(L, "base_search"), placeholder=t(L, "chat_hint"))
     if sq:
         try:
-            for c in index.search(sq, llm.embed([sq])[0], k=6):
+            for c in index.search(sq, llm.embed_one(sq), k=6):
                 with st.container(border=True):
                     st.markdown(f"**{c['code']}, п. {c['clause']}** · {c['lang']} · score {c['score']}")
                     st.caption(c["text"][:1200])
