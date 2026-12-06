@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.streamlit/secrets.toml
+data/raw/
+data/index/partial.npy
+data/index/build.log
+tests/out_report.docx
+tests/out_marked.png
