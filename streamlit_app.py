@@ -30,12 +30,101 @@ st.set_page_config(page_title="QurylysNorm AI", page_icon=str(ROOT / "assets" / 
 
 st.markdown("""
 <style>
-.block-container{padding-top:2rem;max-width:1240px}
-.qn-badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:13px;font-weight:600;color:#fff}
-.qn-fail{background:#b8321c}.qn-warn{background:#a86a00}.qn-ok{background:#0f5257}.qn-no_norm{background:#6e6e6e}
-.qn-quote{border-left:3px solid #0f5257;padding:4px 10px;margin:6px 0;color:#2b2f3a;font-size:14px;background:rgba(255,255,255,.45)}
-.qn-meta{color:#4a5068;font-size:13px}
-.qn-src{font-size:13px;color:#4a5068;margin:2px 0}
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Manrope:wght@300;400;500;600;700&display=swap');
+
+:root{
+  --qn-bg:#0B0A09; --qn-surface:#141210; --qn-raise:#1B1815;
+  --qn-line:rgba(242,238,232,.12); --qn-ink:#F2EEE8; --qn-body:#DCD5CA;
+  --qn-muted:#A39C92; --qn-brass:#D9A45B; --qn-brass-hi:#E4B26C; --qn-on-brass:#191207;
+}
+
+html, body, .stApp, .stMarkdown, p, li, label, input, textarea, button{font-family:"Manrope","Source Sans",system-ui,sans-serif}
+.stApp{
+  color:var(--qn-ink);
+  background-color:var(--qn-bg);
+  background-image:
+    radial-gradient(1100px 560px at 82% -12%, rgba(217,164,91,.12), transparent 62%),
+    radial-gradient(900px 520px at 0% 108%, rgba(129,135,150,.10), transparent 60%),
+    linear-gradient(rgba(242,238,232,.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(242,238,232,.028) 1px, transparent 1px);
+  background-size:auto, auto, 72px 72px, 72px 72px;
+  background-attachment:fixed;
+}
+::selection{background:rgba(217,164,91,.30)}
+[data-testid="stHeader"]{background:transparent}
+.block-container{padding-top:2.4rem;padding-bottom:3rem;max-width:1180px}
+
+h1, h2, .qn-hero h1{font-family:"Cormorant Garamond",Georgia,serif!important;font-weight:500!important;letter-spacing:-.01em;color:var(--qn-ink)}
+h1{font-size:clamp(34px,4.4vw,46px);line-height:1.08;margin-bottom:.35em}
+h2{font-size:27px}
+h3{font-family:"Manrope","Source Sans",sans-serif!important;font-size:19px;font-weight:600;color:var(--qn-ink)}
+p, .stMarkdown p{font-size:15.5px;line-height:1.65;color:var(--qn-body)}
+a{color:var(--qn-brass)}
+code{background:rgba(217,164,91,.10);color:#E9C98F;border-radius:6px}
+[data-testid="stCaptionContainer"], .qn-meta{color:var(--qn-muted)!important;font-size:13px}
+
+/* --- hero --- */
+.qn-hero{position:relative;padding:54px 0 30px;animation:qnRise .7s cubic-bezier(.2,.7,.2,1) both}
+.qn-hero-plan{position:absolute;right:-5%;top:-36px;width:64%;height:132%;pointer-events:none;
+  background:url("app/static/plan.png") right center/contain no-repeat;opacity:.15;
+  filter:invert(1) grayscale(1) contrast(1.15);mix-blend-mode:screen;
+  -webkit-mask-image:linear-gradient(90deg,transparent 0%,#000 58%);
+  mask-image:linear-gradient(90deg,transparent 0%,#000 58%)}
+.qn-kicker{position:relative;font-size:11px;font-weight:600;letter-spacing:.24em;text-transform:uppercase;color:var(--qn-brass);margin-bottom:20px}
+.qn-hero h1{position:relative;margin:0 0 18px;max-width:760px;font-size:clamp(42px,6.4vw,78px);line-height:1.0;text-wrap:balance}
+.qn-rule{position:relative;width:64px;height:1px;background:var(--qn-brass);margin:0 0 22px;opacity:.9}
+.qn-hero p{position:relative;max-width:600px;margin:0;font-size:16px;line-height:1.6;color:var(--qn-muted)}
+@keyframes qnRise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){.qn-hero{animation:none}}
+
+/* --- login card --- */
+[data-testid="stForm"]{max-width:430px;background:rgba(20,18,16,.72);border:1px solid var(--qn-line);
+  border-radius:16px;padding:22px 22px 8px;backdrop-filter:blur(10px);
+  box-shadow:0 40px 90px -50px #000;animation:qnRise .8s .1s cubic-bezier(.2,.7,.2,1) both}
+
+/* --- controls --- */
+[data-testid="stBaseButton-primary"],[data-testid="stBaseButton-primaryFormSubmit"]{
+  background:var(--qn-brass)!important;border:1px solid var(--qn-brass)!important;color:var(--qn-on-brass)!important;
+  font-weight:700!important;border-radius:10px!important;box-shadow:0 10px 24px -14px rgba(217,164,91,.8);
+  transition:background .18s ease,transform .18s ease,box-shadow .18s ease}
+[data-testid="stBaseButton-primary"]:hover,[data-testid="stBaseButton-primaryFormSubmit"]:hover{
+  background:var(--qn-brass-hi)!important;border-color:var(--qn-brass-hi)!important;transform:translateY(-1px);
+  box-shadow:0 14px 30px -14px rgba(217,164,91,.9)}
+[data-testid="stBaseButton-secondary"]{background:rgba(242,238,232,.04)!important;color:var(--qn-ink)!important;
+  border:1px solid var(--qn-line)!important;border-radius:10px!important;transition:border-color .18s ease,background .18s ease}
+[data-testid="stBaseButton-secondary"]:hover{border-color:rgba(217,164,91,.55)!important;background:rgba(217,164,91,.08)!important}
+[data-testid="stBaseButton-secondary"]:disabled{opacity:.35}
+
+[data-baseweb="input"],[data-baseweb="select"]>div,[data-baseweb="textarea"]{
+  background:#110F0D!important;border-color:rgba(242,238,232,.14)!important;border-radius:10px!important}
+[data-baseweb="input"]:focus-within,[data-baseweb="select"]>div:focus-within{border-color:var(--qn-brass)!important;box-shadow:0 0 0 1px rgba(217,164,91,.55)!important}
+[role="tablist"]{gap:30px!important;border-bottom:1px solid var(--qn-line)}
+[data-testid="stTab"]{background:transparent!important;padding:10px 2px}
+[data-testid="stTab"] p{font-size:14px!important;font-weight:600!important;color:var(--qn-muted)!important}
+[data-testid="stTab"][aria-selected="true"] p{color:var(--qn-ink)!important}
+[class*="SelectionIndicator"]{background:var(--qn-brass)!important;height:2px!important}
+[data-testid="stSidebar"]{background:#0D0B0A;border-right:1px solid var(--qn-line)}
+[data-testid="stSidebar"] .block-container{padding-top:2rem}
+[data-testid="stVerticalBlock"]:has(.qn-badge)[data-test-wrap="false"]{
+  border-color:var(--qn-line)!important;border-radius:14px!important;padding:18px 20px!important;
+  background:linear-gradient(180deg,rgba(27,24,21,.86),rgba(20,18,16,.86));transition:border-color .2s ease}
+[data-testid="stVerticalBlock"]:has(.qn-badge)[data-test-wrap="false"]:hover{border-color:rgba(217,164,91,.32)!important}
+[data-testid="stChatMessage"]{background:rgba(242,238,232,.03);border:1px solid var(--qn-line);border-radius:14px}
+[data-testid="stExpander"] details{background:rgba(242,238,232,.02);border:1px solid var(--qn-line);border-radius:12px}
+[data-testid="stMetricValue"]{font-family:"Cormorant Garamond",Georgia,serif;color:var(--qn-ink)}
+
+/* --- status --- */
+.qn-badge{display:inline-block;padding:3px 11px;border-radius:999px;font-size:12px;font-weight:700;
+  letter-spacing:.04em;text-transform:uppercase;border:1px solid transparent}
+.qn-fail{background:rgba(255,122,110,.12);color:#FF7A6E;border-color:rgba(255,122,110,.38)}
+.qn-warn{background:rgba(242,184,75,.12);color:#F2B84B;border-color:rgba(242,184,75,.38)}
+.qn-ok{background:rgba(127,203,160,.12);color:#7FCBA0;border-color:rgba(127,203,160,.38)}
+.qn-no_norm{background:rgba(179,171,160,.12);color:#B3ABA0;border-color:rgba(179,171,160,.34)}
+.qn-quote{border-left:2px solid var(--qn-brass);padding:6px 12px;margin:8px 0;color:#DAD3C7;font-size:14px;
+  background:rgba(217,164,91,.06);border-radius:0 8px 8px 0}
+.qn-src{font-size:13px;color:var(--qn-muted);margin:2px 0}
+
+@media (max-width:900px){.qn-hero-plan{display:none}.qn-hero{padding-top:34px}}
 </style>
 """, unsafe_allow_html=True)
 
@@ -87,8 +176,15 @@ L = ss.lang
 # logins are lower-case; UPPER_CASE names under [users] are settings pasted below the section by mistake
 users = {k: v for k, v in dict(secret("users", {}) or {}).items() if not k.isupper()}
 if users and not ss.user:
-    st.title("QurylysNorm AI")
-    st.caption(t(L, "app_sub"))
+    st.markdown(f"""
+    <div class="qn-hero">
+      <div class="qn-hero-plan"></div>
+      <div class="qn-kicker">{t(L, 'hero_kicker')}</div>
+      <h1>{t(L, 'hero_title')}</h1>
+      <div class="qn-rule"></div>
+      <p>{t(L, 'hero_sub')}</p>
+    </div>
+    """, unsafe_allow_html=True)
     with st.form("login", border=True):
         st.subheader(t(L, "login_title"))
         u = st.text_input(t(L, "login"), autocomplete="username")

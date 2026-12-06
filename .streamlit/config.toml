@@ -1,13 +1,14 @@
 [theme]
-base = "light"
-primaryColor = "#0f5257"
-backgroundColor = "#c3d7e5"
-secondaryBackgroundColor = "#d0e0eb"
-textColor = "#141414"
+base = "dark"
+primaryColor = "#D9A45B"
+backgroundColor = "#0B0A09"
+secondaryBackgroundColor = "#141210"
+textColor = "#F2EEE8"
 font = "sans serif"
 
 [server]
 maxUploadSize = 20
+enableStaticServing = true
 
 [browser]
 gatherUsageStats = false
