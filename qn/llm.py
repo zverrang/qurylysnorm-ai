@@ -12,8 +12,10 @@ from google.genai import errors, types
 EMBED_DIM = 768
 
 # preferred names first; when none is offered the newest matching model from the account's list is used
-CHAT_PREFS = ["gemini-flash-latest", "gemini-3.6-flash", "gemini-3.5-flash"]
-EMBED_PREFS = ["gemini-embedding-2", "gemini-embedding-001"]
+# 3.6-flash: reads a plan in ~15 s on the free tier; 3.7/3.8 were tried and answered in minutes or timed out (2026-12)
+CHAT_PREFS = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-flash-latest"]
+FALLBACKS = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.7-flash", "gemini-3.1-flash-lite"]
+EMBED_PREFS =["gemini-embedding-2", "gemini-embedding-001"]
 
 
 def _version_key(name: str) -> tuple:
@@ -29,6 +31,7 @@ class LLM:
         self._probe = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=20_000))
         self.chat_model = chat_model or self._pick(CHAT_PREFS, "generateContent", chat=True)
         self.embed_model = embed_model or self._pick(EMBED_PREFS, "embedContent", chat=False)
+        self.used_model = self.chat_model
 
     # ---- model choice -------------------------------------------------------
     def _pick(self, prefs: Sequence[str], action: str, chat: bool) -> str:
@@ -46,8 +49,10 @@ class LLM:
             cands = [n for n in names if "flash" in n and not re.search(r"lite|image|tts|live|audio|thinking|exp|omni|preview", n)]
         else:
             cands = [n for n in names if "embedding" in n]
-        # newest first, then the preferred names; keep the first one this key may really call
-        order = sorted(cands, key=_version_key, reverse=True) + [p for p in prefs if p in names and p not in cands]
+        # preferred (tested, fast) names first, then the newest others; keep the first one this key may really call
+        order = [p for p in prefs if p in names] + [n for n in sorted(cands, key=_version_key, reverse=True) if n not in prefs]
+        if chat and order:  # no test call: a busy chat model is handled by the fallback chain at call time
+            return order[0]
         for n in order[:4]:
             if self._works(n, chat):
                 return n
@@ -85,19 +90,44 @@ class LLM:
                 time.sleep(delay)
                 delay = min(delay * 2, 60)
 
+    def _chain(self) -> list[str]:
+        """The chosen model first, then spares for when Google answers 503 'high demand' or a model's daily quota is spent."""
+        return [self.chat_model] + [m for m in FALLBACKS if m != self.chat_model]
+
+    def _with_fallback(self, call):
+        last = None
+        for model in self._chain():
+            try:
+                result = self._retry(lambda: call(model), tries=3)
+                self.used_model = model
+                return result
+            except (errors.ServerError, errors.ClientError) as e:
+                code = getattr(e, "code", None)
+                if isinstance(e, errors.ClientError) and code not in (404, 429):
+                    raise
+                last = e
+        raise last
+
     def json(self, contents, schema, system: str, temperature: float = 0.2):
         cfg = types.GenerateContentConfig(
             system_instruction=system, temperature=temperature,
             response_mime_type="application/json", response_schema=schema,
         )
-        resp = self._retry(lambda: self.client.models.generate_content(model=self.chat_model, contents=contents, config=cfg))
+        resp = self._with_fallback(lambda m: self.client.models.generate_content(model=m, contents=contents, config=cfg))
         if resp.parsed is not None:
             return resp.parsed
         return schema.model_validate_json(resp.text)
 
     def stream(self, contents, system: str, temperature: float = 0.3) -> Iterator[str]:
         cfg = types.GenerateContentConfig(system_instruction=system, temperature=temperature)
-        it = self._retry(lambda: self.client.models.generate_content_stream(model=self.chat_model, contents=contents, config=cfg))
+
+        def start(m):  # the error of a busy model comes with the first piece, so fetch it inside the fallback
+            it = iter(self.client.models.generate_content_stream(model=m, contents=contents, config=cfg))
+            return next(it, None), it
+
+        first, it = self._with_fallback(start)
+        if first is not None and first.text:
+            yield first.text
         for chunk in it:
             if chunk.text:
                 yield chunk.text

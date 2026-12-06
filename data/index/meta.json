@@ -1,0 +1,63 @@
+{
+  "embed_model": "gemini-embedding-001",
+  "dim": 768,
+  "count": 745,
+  "sources": [
+    {
+      "code": "СН РК 3.02-01-2023",
+      "title": "Здания жилые многоквартирные",
+      "file": "SN_RK_3_02_01_2023.txt",
+      "url": "https://new-shop.ksm.kz/media/egfntd/ntdgo/%D0%A1%D0%9D_%D0%A0%D0%9A_3.02-01-2023_2.pdf",
+      "pages": 37,
+      "chars": 100486
+    },
+    {
+      "code": "СП РК 3.02-101-2012",
+      "title": "Здания жилые многоквартирные",
+      "file": "SP_RK_3_02_101_2012.txt",
+      "url": "https://new-shop.ksm.kz/media/egfntd/ntdgo/%D0%A1%D0%9F_%D0%A0%D0%9A_3_iRUFCC1.02-101-2012.pdf",
+      "pages": 172,
+      "chars": 381269
+    },
+    {
+      "code": "СН РК 2.02-01-2023",
+      "title": "Пожарная безопасность зданий и сооружений",
+      "file": "SN_RK_2_02_01_2023.txt",
+      "url": "https://new-shop.ksm.kz/media/egfntd/ntdgo/2_02_01_2023.pdf",
+      "pages": 64,
+      "chars": 144293
+    },
+    {
+      "code": "СП РК 2.02-101-2022",
+      "title": "Пожарная безопасность зданий и сооружений",
+      "file": "SP_RK_2_02_101_2022.txt",
+      "url": "https://new-shop.ksm.kz/media/egfntd/ntdgo/C%D0%9F_%D0%A0%D0%9A_2_5p3E3XW.02-101.pdf",
+      "pages": 171,
+      "chars": 274495
+    },
+    {
+      "code": "СП РК 3.02-107-2014",
+      "title": "Общественные здания и сооружения",
+      "file": "SP_RK_3_02_107_2014.txt",
+      "url": "https://new-shop.ksm.kz/media/egfntd/ntdgo/%D0%A1%D0%9F_%D0%A0%D0%9A_3.02-107-2014_80%D0%BD%D0%BA.pdf",
+      "pages": 199,
+      "chars": 395313
+    },
+    {
+      "code": "СН РК 2.04-01-2011",
+      "title": "Естественное и искусственное освещение",
+      "file": "SN_RK_2_04_01_2011.txt",
+      "url": "https://new-shop.ksm.kz/media/egfntd/ntdgo/2_04_01_2011.pdf",
+      "pages": 53,
+      "chars": 117317
+    },
+    {
+      "code": "СП РК 3.06-101-2012",
+      "title": "Проектирование зданий и сооружений с учетом доступности для маломобильных групп населения",
+      "file": "SP_RK_3_06_101_2012.txt",
+      "url": "https://new-shop.ksm.kz/media/egfntd/ntdgo/%D0%A1%D0%9F_%D0%A0%D0%9A_3.06-101-2012.pdf",
+      "pages": 147,
+      "chars": 238545
+    }
+  ]
+}
