@@ -43,10 +43,16 @@ st.markdown("""
 # ---- settings and shared objects -------------------------------------------------
 
 def secret(name: str, default=None):
+    """A top-level secret; also found inside a [section] — a key pasted below [users] lands there in TOML."""
     try:
-        return st.secrets.get(name, default)
+        if name in st.secrets:
+            return st.secrets[name]
+        for v in st.secrets.values():
+            if hasattr(v, "get") and v.get(name) is not None:
+                return v.get(name)
     except Exception:
-        return default
+        pass
+    return default
 
 
 @st.cache_resource(show_spinner=False)
@@ -78,7 +84,8 @@ L = ss.lang
 
 # ---- login ---------------------------------------------------------------------------
 
-users = dict(secret("users", {}) or {})
+# logins are lower-case; UPPER_CASE names under [users] are settings pasted below the section by mistake
+users = {k: v for k, v in dict(secret("users", {}) or {}).items() if not k.isupper()}
 if users and not ss.user:
     st.title("QurylysNorm AI")
     st.caption(t(L, "app_sub"))
@@ -141,6 +148,8 @@ with st.sidebar:
     st.caption(f"{t(L, 'model')}: {ss.provider} · {chosen.chat_model} · {llm.embed_model}")
     if "Gemini" not in providers:
         st.caption(t(L, "bm25_only"))
+    for err in errors:
+        st.caption(f"⚠ {err}")
     st.caption(f"{len(index.chunks)} {t(L, 'chunks')} · {len(index.sources)} ҚН/СП")
 
 st.title("QurylysNorm AI")
