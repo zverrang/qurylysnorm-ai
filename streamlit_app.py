@@ -158,6 +158,14 @@ html:has([data-testid="stIFrame"][src*="scene=live"]) [data-testid="stSidebar"]{
 /* the interface fades in when the camera has finished a walk (into the flat or between rooms) */
 html:has([data-testid="stIFrame"][src*="scene=live"]) [data-testid="stElementContainer"]{transition:opacity .6s ease}
 
+/* the chat input sits in a sticky bottom bar with a solid dark background: it is not part of the
+   content containers, so it has to step aside for the camera too (it showed as a black strip) */
+html:has([data-testid="stIFrame"][src*="scene=live"]) [data-testid="stBottom"]{
+  transition:opacity .35s ease,transform .35s ease}
+html.qn-cine [data-testid="stBottom"]{opacity:0!important;pointer-events:none!important;transform:translateY(16px)}
+html:has([data-testid="stIFrame"][src*="scene=live"]) [data-testid="stBottom"] > div{
+  background:rgba(11,10,9,.86)!important;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+
 /* the camera travels between rooms: every control steps aside, the flat fills the screen */
 html.qn-cine [data-testid="stMain"]::before{opacity:0}
 html.qn-cine [data-testid="stElementContainer"]:not(:has([data-testid="stIFrame"][src*="scene=live"])){
