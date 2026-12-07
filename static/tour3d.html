@@ -1061,6 +1061,7 @@ function placeDollhouse(t) {
 
 /* ---------- rooms mode: a person walks through the flat, one room per tab ---------- */
 const EYE = 1.60;
+const CAM_FOV = 40;
 const WALK_SPEED = 1.35;
 const INTRO_SPEED = 1.75;
 const ROOMS = {
@@ -1185,23 +1186,28 @@ function hudOnly(r) {
 function buildPath(to, from) {
   const pts = [];
   const push = p => { if (!pts.length || pts[pts.length - 1].distanceTo(p) > 0.03) pts.push(p); };
+  /* the doorway point sits ~0.5 m inside the room, so the curve goes through the middle of the
+     opening instead of grazing the wall plane (that grazing was what filled the frame with wall) */
+  const doorPt = n => v3([n.door[0] + (n.door[0] < 4.78 ? -0.5 : 0.5), n.door[1]]);
   push(camEye.clone());
   if (!from) {
     push(new THREE.Vector3(4.8, EYE, 0.9));
     push(v3(NODE[to].junction));
   } else if (from !== to) {
     const a = NODE[from], b = NODE[to];
-    push(v3(a.door));
+    push(doorPt(a));
     push(v3(a.junction));
     if (Math.abs(a.junction[1] - b.junction[1]) > 0.5) {
       push(new THREE.Vector3(4.78, EYE, (a.junction[1] + b.junction[1]) / 2));
     }
     push(v3(b.junction));
-    push(v3(b.door));
+    push(doorPt(b));
   }
   if ((!from || from !== to) && ROOMS[to].via) push(v3(ROOMS[to].via));
   push(v3(ROOMS[to].eye));
-  return new THREE.CatmullRomCurve3(pts, false, "centripetal");
+  const curve = new THREE.CatmullRomCurve3(pts, false, "centripetal");
+  curve.arcLengthDivisions = 600;
+  return curve;
 }
 
 /* closest arc-length parameter to a point on the floor — used to stop at the front door */
@@ -1232,7 +1238,7 @@ function goTo(to, intro = false) {
              dur: tA + tHold + tB };
   } else {
     walk = { curve, len, from, to, intro, t: 0, lookFrom,
-             dur: Math.min(5, Math.max(1.9, len / WALK_SPEED)) };
+             dur: Math.min(6, Math.max(2.4, len / 1.15)) };
   }
   room = to;
   dots.forEach(d => d.classList.toggle("on", d.dataset.r === to));
@@ -1253,7 +1259,7 @@ function directWalk(to) {
   const curve = new THREE.CatmullRomCurve3(pts, false, "centripetal");
   const len = Math.max(1, curve.getLength());
   walk = { curve, len, from: room, to, intro: false, t: 0, lookFrom: camLook.clone(),
-           dur: Math.min(5, Math.max(1.6, len / WALK_SPEED)) };
+           dur: Math.min(6, Math.max(2.0, len / 1.15)) };
   room = to;
   setHud(to);
   cine(true);
@@ -1299,22 +1305,28 @@ function updateRooms(t, dt) {
     }
     const p = walk.curve.getPointAt(u);
     const dist = u * walk.len;
-    endK = smooth(clamp01((k - 0.76) / 0.24));
-    const bob = Math.sin(dist / 0.72 * Math.PI) * 0.030 * (1 - endK) * moving;
+    endK = smooth(clamp01((k - 0.72) / 0.28));
+    const bob = Math.sin(dist / 0.86 * Math.PI) * 0.019 * (1 - endK) * moving;
     camEye.set(p.x, EYE + bob, p.z);
 
-    const ahead = walk.curve.getPointAt(Math.min(1, u + 0.06));
+    const ahead = walk.curve.getPointAt(Math.min(1, u + 0.05));
     const f = ROOMS[walk.to].focus;
-    const target = new THREE.Vector3(ahead.x, EYE - 0.13, ahead.z)
+    const target = new THREE.Vector3(ahead.x, EYE - 0.15, ahead.z)
       .lerp(new THREE.Vector3(f[0], f[1], f[2]), endK);
-    camLook.lerpVectors(walk.lookFrom, target, smooth(clamp01(walk.t / 0.55)));
-    roll = Math.sin(dist / 0.72 * Math.PI * 0.5) * 0.010 * (1 - endK) * moving;
+    /* one continuous, time-damped turn towards the target: no snap when the route starts or retargets */
+    camLook.lerp(target, 1 - Math.exp(-dt * 4.2));
+    roll = Math.sin(dist / 0.86 * Math.PI * 0.5) * 0.0055 * (1 - endK) * moving;
+
+    /* a slow pull-back of the lens in the middle of the route makes the move read as one take */
+    const fov = CAM_FOV + 3.2 * Math.sin(Math.PI * clamp01(k));
+    if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
 
     if (k >= 1) {
       const f2 = ROOMS[room].focus;
       camEye.set(ROOMS[room].eye[0], EYE, ROOMS[room].eye[1]);
       camLook.set(f2[0], f2[1], f2[2]);
       walk = null;
+      if (Math.abs(camera.fov - CAM_FOV) > 0.01) { camera.fov = CAM_FOV; camera.updateProjectionMatrix(); }
       showEnter(false);
       cine(false);
       if (queued) { const q = queued; queued = null; goTo(q); }
@@ -1555,6 +1567,7 @@ addEventListener("resize", resize);
 /* debug hook for automated QA */
 window.__qnLive = {
   get boots() { return boots; },
+  get fov() { return +camera.fov.toFixed(2); },
   get walk() { return walk ? { to: walk.to, t: +walk.t.toFixed(2), dur: +walk.dur.toFixed(2), intro: !!walk.intro } : null; },
   get room() { return room; },
   get visible() { return visible; },
