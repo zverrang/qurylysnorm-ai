@@ -157,4 +157,8 @@ T = {
 
 
 def t(lang: str, key: str) -> str:
-    return T[key][lang]
+    """A missing key must never take the whole app down (Streamlit keeps imported modules cached)."""
+    row = T.get(key)
+    if not row:
+        return key
+    return row.get(lang) or row.get("kk") or key

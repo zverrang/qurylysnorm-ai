@@ -30,6 +30,12 @@ from qn.improve import Improvement, apply as apply_changes, draw as draw_changes
 from qn.llm import LLM
 from qn.plan import Element, PlanReading, annotate, check_plan, norm_context, read_plan, to_png, verify
 from qn.rag import NormIndex, context_block
+
+# local labels: the animations switch must render even if an older cached qn.i18n is loaded on the server
+ANIM_TXT = {
+    "kk": {"label": "Анимациялар", "help": "Камера жүрісінсіз — бөлімдер бірден ауысады"},
+    "ru": {"label": "Анимации", "help": "Без проездов камеры — разделы переключаются сразу"},
+}
 from qn.report import build_docx
 
 ROOT = Path(__file__).parent
@@ -494,7 +500,7 @@ if users and not ss.user:
     with st.sidebar:
         ss.lang = st.radio(t(ss.lang, "lang"), ["kk", "ru"], index=["kk", "ru"].index(ss.lang),
                            format_func=lambda x: {"kk": "Қазақша", "ru": "Русский"}[x], horizontal=True)
-        ss.no_anim = st.toggle(t(ss.lang, "anim"), value=ss.no_anim, help=t(ss.lang, "anim_help"), key="anim_login")
+        ss.no_anim = st.toggle(ANIM_TXT[ss.lang]["label"], value=ss.no_anim, help=ANIM_TXT[ss.lang]["help"], key="anim_login")
     L = ss.lang
     _noanim = "&anim=0" if ss.no_anim else ""
     st_iframe(f"app/static/hero3d.html?lang={L}{_noanim}", height=680, scrolling=False)
@@ -605,8 +611,8 @@ with top_r:
     c_lang.segmented_control(t(L, "lang"), ["kk", "ru"], format_func=lambda x: {"kk": "ҚАЗ", "ru": "РУС"}[x], key="f_lang",
                              on_change=_on_lang, required=True, label_visibility="collapsed")
     with c_set.popover("⚙ " + t(L, "settings"), use_container_width=True):
-        st.toggle(f"⏯ {t(L, 'anim')}", value=ss.no_anim, key="anim_app",
-                  help=f"{t(L, 'anim')}: {t(L, 'anim_help')}")
+        st.toggle(f"⏯ {ANIM_TXT[L]['label']}", value=ss.no_anim, key="anim_app",
+                  help=ANIM_TXT[L]["help"])
         st.caption(f"{t(L, 'model')}: Gemini · {chosen.chat_model} · {llm.embed_model}")
         for err in errors:
             st.caption(f"⚠ {err}")
