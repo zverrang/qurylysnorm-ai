@@ -386,6 +386,7 @@ ss.setdefault("view", "check")
 ss.setdefault("building", "apartment")
 ss.setdefault("klass", 2)
 ss.setdefault("pmode", "plan")
+ss.setdefault("no_anim", False)          # the visitor can switch the cinematic camera off
 index = get_index()
 
 
@@ -493,8 +494,10 @@ if users and not ss.user:
     with st.sidebar:
         ss.lang = st.radio(t(ss.lang, "lang"), ["kk", "ru"], index=["kk", "ru"].index(ss.lang),
                            format_func=lambda x: {"kk": "Қазақша", "ru": "Русский"}[x], horizontal=True)
+        ss.no_anim = st.toggle(t(ss.lang, "anim"), value=ss.no_anim, help=t(ss.lang, "anim_help"), key="anim_login")
     L = ss.lang
-    st_iframe(f"app/static/hero3d.html?lang={L}", height=680, scrolling=False)
+    _noanim = "&anim=0" if ss.no_anim else ""
+    st_iframe(f"app/static/hero3d.html?lang={L}{_noanim}", height=680, scrolling=False)
     with st.form("login", border=True):
         st.subheader(t(L, "login_title"))
         u = st.text_input(t(L, "login"), autocomplete="username")
@@ -513,7 +516,7 @@ if users and not ss.user:
 
 if ss.stage == "door":
     # the same spinning model as the login screen: the camera walks up to its entrance door
-    st_iframe(f"app/static/hero3d.html?lang={ss.lang}&stage=door", height=1, scrolling=False)
+    st_iframe(f"app/static/hero3d.html?lang={ss.lang}&stage=door{'&anim=0' if ss.no_anim else ''}", height=1, scrolling=False)
     # the door scene presses this hidden button (same origin) when the visitor opens the door
     if st.button("door-enter", key="door_enter"):
         ss.stage = "app"
@@ -531,7 +534,11 @@ L = ss.lang
 _tour_from = ss.get("tour_from")
 _room_now = VIEW_ROOMS.get(ss.view, "study")
 _enter = "&enter=1" if ss.get("enter_walk") else ""
-st_iframe(f"app/static/tour3d.html?scene=live&lang={L}&boot={ss.get('boot', '')}{_enter}", height=1, scrolling=False)
+# the toggle lives further down the page, so its new value is read from the widget state before the URL is built
+if ss.get("anim_app") is not None:
+    ss.no_anim = bool(ss.get("anim_app"))
+_noanim = "&anim=0" if ss.no_anim else ""
+st_iframe(f"app/static/tour3d.html?scene=live&lang={L}&boot={ss.get('boot', '')}{_enter}{_noanim}", height=1, scrolling=False)
 ss.tour_from = None
 ss.enter_walk = False
 
@@ -594,10 +601,13 @@ with top_l:
                 unsafe_allow_html=True)
 with top_r:
     ss.f_lang = ss.lang
-    c_lang, c_set = st.columns([5, 4], vertical_alignment="center")
+    c_lang, c_anim, c_set = st.columns([4, 3, 5], vertical_alignment="center")
     c_lang.segmented_control(t(L, "lang"), ["kk", "ru"], format_func=lambda x: {"kk": "ҚАЗ", "ru": "РУС"}[x], key="f_lang",
                              on_change=_on_lang, required=True, label_visibility="collapsed")
+    c_anim.toggle("⏯", value=ss.no_anim, key="anim_app", label_visibility="collapsed",
+                  help=f"{t(L, 'anim')}: {t(L, 'anim_help')}")
     with c_set.popover("⚙ " + t(L, "settings"), use_container_width=True):
+        st.caption(f"{t(L, 'anim')}: {'⏸' if ss.no_anim else '▶'} · {t(L, 'anim_help')}")
         st.caption(f"{t(L, 'model')}: Gemini · {chosen.chat_model} · {llm.embed_model}")
         for err in errors:
             st.caption(f"⚠ {err}")

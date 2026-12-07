@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="kk">
 <head>
 <meta charset="utf-8">
@@ -611,7 +611,8 @@ const CENTER = new THREE.Vector3(5.2, 0.9, 3.6);
 const ORBIT = { r: 15.6, phi: 0.78, theta: 0.30, speed: 0.16 };   // speed is rad/s: one turn ≈ 39 s
 const LOOK = { dx: -3.1, dy: 0.95 };
 
-const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const NOANIM = new URLSearchParams(location.search).get("anim") === "0";   // the visitor switched the camera animations off
+const reduce = NOANIM || matchMedia("(prefers-reduced-motion: reduce)").matches;
 const target = { x: 0, y: 0 }, pointer = { x: 0, y: 0 };   // the camera follows the mouse through a soft spring, never jumps
 addEventListener("pointermove", e => {
   target.x = (e.clientX / innerWidth) * 2 - 1;

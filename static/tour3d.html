@@ -1119,7 +1119,8 @@ const START = { r: 13.5, phi: 0.18, theta: 0.58 };
 const END = { r: 17.6, phi: 0.80, theta: 0.28 };
 const LOOK = { dx: -2.55, dy: 1.00 };
 
-const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const NOANIM = new URLSearchParams(location.search).get("anim") === "0";   // the visitor switched the camera animations off
+const reduce = NOANIM || matchMedia("(prefers-reduced-motion: reduce)").matches;
 const pointer = { x: 0, y: 0 };
 addEventListener("pointermove", e => {
   pointer.x = (e.clientX / innerWidth) * 2 - 1;
