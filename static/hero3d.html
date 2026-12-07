@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="kk">
 <head>
 <meta charset="utf-8">
@@ -327,8 +327,15 @@ plan.add(entry);
 const leafMat = M.dark.clone();
 leafMat.color.setHex(0x3b2b1e);
 leafMat.roughness = 0.72;
-const entryLeaf = box(ENTRY.w - 0.11, ENTRY.h - 0.03, 0.05, 0, (ENTRY.h - 0.03) / 2, 0.03, leafMat, 0, entry);
-cyl(0.017, 0.017, 0.13, ENTRY.w / 2 - 0.24, 1.02, 0.10, M.metal, 8, entry).rotation.x = Math.PI / 2;
+/* only the leaf itself hangs on a hinge: the steps, canopy and plate stay bolted to the wall */
+const leafW = ENTRY.w - 0.11, leafH = ENTRY.h - 0.03;
+const DOOR_SWING = -0.62;                       // radians; negative opens towards the visitor
+let doorOpening = false, doorOpenT = 0;
+const doorPivot = new THREE.Group();
+doorPivot.position.set(-ENTRY.w / 2 + 0.055, 0, 0.03);   // hinge on the left jamb
+entry.add(doorPivot);
+const entryLeaf = box(leafW, leafH, 0.05, leafW / 2, leafH / 2, 0, leafMat, 0, doorPivot);
+cyl(0.017, 0.017, 0.13, leafW - 0.13, 1.02, 0.105, M.metal, 8, doorPivot).rotation.x = Math.PI / 2;
 
 /* canopy, lantern, steps, house number — the wall around the door is already full height */
 box(2.02, 0.13, 0.70, 0, 2.52, 0.14, M.cap, 0, entry);                       // canopy slab
@@ -700,7 +707,8 @@ function openDoor() {
   document.getElementById("hint").classList.remove("on");
   leafMat.emissive.setHex(0x7a4a12);
   leafMat.emissiveIntensity = 1.4;
-  entry.rotation.y = -0.16;                     // the leaf swings open a touch
+  doorOpening = true;                           // the leaf swings on its hinge; nothing else moves
+  if (reduce) { doorPivot.rotation.y = DOOR_SWING; doorOpening = false; doorOpenT = 1; }
   document.getElementById("doorfade").style.opacity = "1";
   setTimeout(() => {
     let done = false;
@@ -738,7 +746,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   if (!visible) return;
   const t = (now - t0) / 1000;
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = Math.min(0.5, (now - last) / 1000);   // real time: the door swing must not depend on fps
   last = now;
   const k = 1 - Math.exp(-dt * 2.2);
   pointer.x += (target.x - pointer.x) * k;
@@ -749,6 +757,11 @@ function frame(now) {
     doorSettled = true;
     document.getElementById("cta").classList.add("on");
     document.getElementById("hint").classList.add("on");
+  }
+  if (doorOpening && doorOpenT < 1) {
+    doorOpenT = Math.min(1, doorOpenT + dt * 1.7);
+    doorPivot.rotation.y = DOOR_SWING * smooth(doorOpenT);
+    if (doorOpenT >= 1) doorOpening = false;
   }
   renderer.render(scene, camera);
 }
@@ -780,6 +793,8 @@ window.__qn = {
   get stage() { return STAGE; },
   get settled() { return doorSettled || !DOOR_STAGE; },
   get door() { return entry.position.toArray().map(n => +n.toFixed(2)); },
+  get doorAngle() { return +doorPivot.rotation.y.toFixed(3); },
+  get stepsFixed() { return entry.rotation.y === 0; },
   get doorOnScreen() {
     const v = new THREE.Vector3(ENTRY.x, 1.1, ENTRY.z).project(camera);
     return { x: +((v.x + 1) / 2 * canvas.clientWidth).toFixed(0), y: +((1 - v.y) / 2 * canvas.clientHeight).toFixed(0), z: +v.z.toFixed(2) };
