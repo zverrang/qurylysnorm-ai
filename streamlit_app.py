@@ -37,6 +37,7 @@ INDEX_DIR = ROOT / "data" / "index"
 SAMPLES = {"flat": (ROOT / "assets" / "sample_plan.png", "apartment"),
            "house": (ROOT / "assets" / "sample_house.png", "single_family_house")}
 VIEWS = ["check", "history", "chat", "base"]
+VIEW_ROOMS = {"check": "study", "history": "bedroom", "chat": "living", "base": "dining"}
 ORDER = {"fail": 0, "warn": 1, "ok": 2, "no_norm": 3}
 
 st.set_page_config(page_title="QurylysNorm AI", page_icon=str(ROOT / "assets" / "icon.png"), layout="wide")
@@ -123,6 +124,19 @@ code{background:rgba(217,164,91,.10);color:#E9C98F;border-radius:6px}
 [data-testid="stButtonGroup"] button[aria-checked="true"]{background:var(--qn-brass)!important;color:var(--qn-on-brass)!important;
   box-shadow:0 8px 20px -12px rgba(217,164,91,.9)}
 .qn-rule{height:1px;background:var(--qn-line);margin:6px 0 22px}
+
+/* --- 3D tour band on the working page --- */
+[data-testid="stElementContainer"]:has([data-testid="stIFrame"][src*="tour3d"]){
+  height:auto!important;flex:0 0 auto!important;margin:4px 0 18px}
+[data-testid="stIFrame"][src*="tour3d"]{
+  display:block;width:100%!important;max-width:100%;height:clamp(260px,38vh,400px)!important;
+  margin:0;border:1px solid var(--qn-line);border-radius:16px;background:#0B0A09;
+  box-shadow:0 40px 90px -60px #000,0 0 0 1px rgba(217,164,91,.06) inset;
+  pointer-events:none;animation:qnRise .7s cubic-bezier(.2,.7,.2,1) both}
+@media (max-width:900px){
+  [data-testid="stIFrame"][src*="tour3d"]{height:clamp(220px,30vh,300px)!important;border-radius:12px}
+}
+@media (prefers-reduced-motion: reduce){[data-testid="stIFrame"][src*="tour3d"]{animation:none}}
 
 /* --- controls --- */
 [data-testid="stBaseButton-primary"],[data-testid="stBaseButton-primaryFormSubmit"]{
@@ -314,6 +328,7 @@ ss.setdefault("user", None)
 ss.setdefault("chat", [])
 ss.setdefault("questions", [])
 ss.setdefault("view", "check")
+ss.setdefault("tour_from", None)
 ss.setdefault("building", "apartment")
 ss.setdefault("klass", 2)
 ss.setdefault("pmode", "plan")
@@ -430,6 +445,7 @@ if users and not ss.user:
             if stored and auth.check(p, stored):
                 start_session(name)
                 restore(name, keep_lang=True)
+                ss.hero_intro = pysecrets.token_hex(4)   # first render walks in; a new token on every login
                 st.rerun()
             st.error(t(L, "login_bad"))
     st.stop()
@@ -468,6 +484,8 @@ def _on_lang():
 
 def _on_nav():
     if ss.get("nav"):
+        if ss.nav != ss.view:
+            ss.tour_from = VIEW_ROOMS.get(ss.view)   # the camera starts in the room we are leaving
         ss.view = ss.nav
 
 
@@ -502,6 +520,15 @@ ss.nav = ss.view
 NAV = {"check": "◰", "history": "◷", "chat": "✦", "base": "▤"}
 st.segmented_control("nav", VIEWS, format_func=lambda v: f"{NAV[v]}  {t(L, 'nav_' + v)}", key="nav", on_change=_on_nav,
                      required=True, label_visibility="collapsed")
+
+# the flat as a live room band: the section you are in is the room the camera walks into
+tour_from = ss.get("tour_from")
+tour_intro = ss.get("hero_intro") or ""
+st_iframe(f"app/static/tour3d.html?scene=rooms&lang={L}"
+          + (f"&intro={tour_intro}" if tour_intro else "")
+          + (f"&from={tour_from}" if tour_from else ""),
+          height=340, scrolling=False)
+ss.tour_from = None
 st.markdown("<div class='qn-rule'></div>", unsafe_allow_html=True)
 
 
