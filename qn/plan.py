@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import json
 import re
 from typing import Optional
 
@@ -172,7 +173,10 @@ def norm_context(llm: LLM, index: NormIndex, reading: PlanReading, lang: str, bu
 
 
 def check_plan(llm: LLM, reading: PlanReading, ctx: list[dict], lang: str, building: str, klass: str) -> Check:
-    plan_json = reading.model_dump_json(indent=1, exclude={"elements": {"__all__": {"box_2d"}}})
+    # doors are read only for the 3D model: keep them out of the check prompt so findings never mention them
+    dump = reading.model_dump(exclude={"elements": {"__all__": {"box_2d"}}})
+    dump.pop("doors", None)
+    plan_json = json.dumps(dump, ensure_ascii=False, indent=1)
     prompt = (f"Building type: {building}. Comfort class assumed: {klass}.\n\n"
               f"RECOGNISED PLAN (JSON):\n{plan_json}\n\nNORM FRAGMENTS:\n{context_block(ctx)}")
     return llm.json(prompt, Check, CHECK_SYSTEM.format(lang=LANG_NAME[lang]), temperature=0.1)

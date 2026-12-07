@@ -1118,7 +1118,10 @@ if ss.view == "chat":
                 plan = ""
                 if use_plan and rec:
                     r = PlanReading.model_validate(rec["reading"])
-                    plan = "\n\nCHECKED PLAN:\n" + r.model_dump_json(exclude={"elements": {"__all__": {"box_2d"}}}) + \
+                    # the checked plan goes into the chat without door boxes: they exist only for the 3D model
+                    _dump = r.model_dump(exclude={"elements": {"__all__": {"box_2d"}}})
+                    _dump.pop("doors", None)
+                    plan = "\n\nCHECKED PLAN:\n" + json.dumps(_dump, ensure_ascii=False, indent=1) + \
                            "\nFINDINGS:\n" + "\n".join(f"- {f['element']}: {f['topic']} — {f['status']} ({f['doc']} п.{f['clause']})"
                                                      for f in rec["findings"])
                 history = "\n".join(f"{m['role']}: {m['content']}" for m in ss.chat[-7:-1])
