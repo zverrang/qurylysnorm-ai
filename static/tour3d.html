@@ -166,7 +166,7 @@ try {
 renderer.setClearColor(0x000000, 0);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 1.06;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
@@ -203,7 +203,7 @@ function environment() {
   return env;
 }
 scene.environment = environment();
-scene.environmentIntensity = 0.42;
+scene.environmentIntensity = 0.52;
 
 /* --------------------------------------------------------------- textures */
 function tex(size, draw, repeat = [1, 1]) {
@@ -281,6 +281,45 @@ const rugTex = tex(256, (g, s) => {
   }
 });
 
+/* a normal map derived from a texture's luminance: cheap surface relief without extra assets */
+function normalTex(src, strength = 1.8) {
+  const img = src.image;
+  const w = img.width, h = img.height;
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const g = c.getContext("2d");
+  g.drawImage(img, 0, 0);
+  const px = g.getImageData(0, 0, w, h);
+  const out = g.createImageData(w, h);
+  const d = px.data, o = out.data;
+  const lum = i => (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) / 255;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const xl = lum((y * w + (x - 1 + w) % w) * 4);
+      const xr = lum((y * w + (x + 1) % w) * 4);
+      const yu = lum((((y - 1 + h) % h) * w + x) * 4);
+      const yd = lum((((y + 1) % h) * w + x) * 4);
+      const dx = (xl - xr) * strength;
+      const dy = (yu - yd) * strength;
+      const len = Math.hypot(dx, dy, 1);
+      o[i] = ((dx / len) * 0.5 + 0.5) * 255;
+      o[i + 1] = ((dy / len) * 0.5 + 0.5) * 255;
+      o[i + 2] = ((1 / len) * 0.5 + 0.5) * 255;
+      o[i + 3] = 255;
+    }
+  }
+  g.putImageData(out, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.copy(src.repeat);
+  t.anisotropy = 4;
+  return t;
+}
+
+const wallN = normalTex(plasterTex, 2.4);
+const floorN = normalTex(floorTex, 1.5);
+
 /* wall art: a printed poster — warm paper, a soft sun, a horizon band and paper grain.
    No hard overlapping shapes (they read as a rendering glitch up close). */
 function artTex(paper, sunCol, bandCol) {
@@ -319,10 +358,10 @@ const artC = artTex("#4a3b34", "#dcb87e", "rgba(41,35,30,.55)");
 
 /* -------------------------------------------------------------- materials */
 const M = {
-  floor: new THREE.MeshStandardMaterial({ map: floorTex, roughness: .58, metalness: .05 }),
+  floor: new THREE.MeshStandardMaterial({ map: floorTex, normalMap: floorN, normalScale: new THREE.Vector2(.38, .38), roughness: .58, metalness: .05 }),
   tile: new THREE.MeshStandardMaterial({ map: tileTex, roughness: .42, metalness: .03 }),
-  wall: new THREE.MeshStandardMaterial({ map: plasterTex, roughness: .96 }),
-  wall2: new THREE.MeshStandardMaterial({ map: plasterTex, color: 0xd6c6b1, roughness: .96 }),
+  wall: new THREE.MeshStandardMaterial({ map: plasterTex, normalMap: wallN, normalScale: new THREE.Vector2(.55, .55), roughness: .96 }),
+  wall2: new THREE.MeshStandardMaterial({ map: plasterTex, normalMap: wallN, normalScale: new THREE.Vector2(.5, .5), color: 0xd6c6b1, roughness: .96 }),
   door: new THREE.MeshStandardMaterial({ color: 0x8a7157, roughness: .66 }),
   frame: new THREE.MeshStandardMaterial({ color: 0x3a3129, roughness: .46, metalness: .4 }),
   glass: new THREE.MeshStandardMaterial({ color: 0xc9e0ee, roughness: .06, metalness: .1, transparent: true, opacity: .2, side: THREE.DoubleSide }),
@@ -763,7 +802,7 @@ function art(mat, x, y, z, w, h, axis = "x") {
   }
 }
 art(M.artB, 1.1, 1.52, 0.09, 0.86, 0.58, "z");
-art(M.artA, 8.1, 1.54, 0.09, 1.04, 0.66, "x");
+/* the bedroom is left with a single picture (above the bed) — a second one on the same wall overlapped it */
 art(M.artC, 8.95, 1.52, 3.89, 0.92, 0.6, "x");
 
 /* ---------------------------------------------------------------- dining */
@@ -1005,6 +1044,35 @@ art(M.artC, 8.95, 1.52, 3.89, 0.92, 0.6, "x");
 
 /* ----------------------------------------------------------------- lights */
 scene.add(new THREE.HemisphereLight(0xa8875f, 0x1a1511, 1.35));
+
+/* ------------------------------------------------------- finishing details */
+(function finishing() {
+  /* baseboards along the main walls */
+  const skirt = new THREE.MeshStandardMaterial({ color: 0x241d17, roughness: .82 });
+  box(10.2, .10, .03, 5.2, .05, .085, skirt);
+  box(.03, .10, 7.0, .085, .05, 3.6, skirt);
+  box(.03, .10, 7.0, 10.315, .05, 3.6, skirt);
+  box(10.2, .10, .03, 5.2, .05, 7.115, skirt);
+
+  /* soft contact shadows: they ground the furniture far better than the shadow map alone */
+  const aoTex = tex(128, (g, s) => {
+    const rad = g.createRadialGradient(s / 2, s / 2, s * 0.04, s / 2, s / 2, s * 0.5);
+    rad.addColorStop(0, "rgba(0,0,0,.50)");
+    rad.addColorStop(.55, "rgba(0,0,0,.20)");
+    rad.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = rad; g.fillRect(0, 0, s, s);
+  });
+  const aoMat = new THREE.MeshBasicMaterial({ map: aoTex, transparent: true, depthWrite: false });
+  const ao = (x, z, w, d) => {
+    const m = flat(w, d, x, 0.013, z, aoMat, root, -Math.PI / 2, 0);
+    m.castShadow = false; m.receiveShadow = false; m.renderOrder = 1;
+    return m;
+  };
+  ao(7.9, 1.15, 2.7, 3.0);    // bed
+  ao(2.0, 4.45, 2.4, 1.8);    // dining table
+  ao(2.0, 1.6, 3.2, 2.6);     // living
+  ao(9.4, 1.2, 2.2, 2.8);     // study desk
+})();
 
 const key = new THREE.DirectionalLight(0xfff0d8, 2.4);
 key.position.set(0, 20, 13);
@@ -1458,6 +1526,16 @@ if (MODE === "rooms" && !reduce) {
       const fresh = !!BOOT && BOOT !== seenBoot;
       if (fresh) { try { sessionStorage.setItem("qnLiveBoot", BOOT); } catch (e) {} }
       const fromRoom = (FROM && ROOMS[FROM]) ? FROM : (ROOMS[lastRoom] ? lastRoom : null);
+      if (POSE === "wide") {
+        room = null;
+        camEye.set(5.05, 1.62, 2.70);
+        camLook.set(1.60, 1.10, 1.30);
+        camera.position.copy(camEye);
+        camera.lookAt(camLook);
+        document.body.classList.add("fromload", "no-hud");
+        requestAnimationFrame(() => document.body.classList.add("ready"));
+        return;
+      }
       if (POSE === "art") {
         room = null;
         camEye.set(7.9, 1.62, 1.30);
