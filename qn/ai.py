@@ -17,6 +17,7 @@ class AI:
         self.order = [n for n in order if n in providers]
         self.embedder = embedder
         self.used = self.order[0] if self.order else ""
+        self.failed: list[str] = []  # why the chosen provider was skipped, shown next to the answer
 
     @property
     def used_model(self) -> str:
@@ -36,6 +37,9 @@ class AI:
                 return out
             except Exception as e:  # busy, out of quota, bad key: the next provider
                 last = e
+                msg = f"{name}: {e.__class__.__name__}: {str(e)[:220]}"
+                if msg not in self.failed:
+                    self.failed.append(msg)
         raise last if last else RuntimeError("no AI provider configured")
 
     def json(self, contents, schema, system: str, temperature: float = 0.2):

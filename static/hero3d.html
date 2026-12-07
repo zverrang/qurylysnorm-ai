@@ -29,6 +29,10 @@
   .badge3d{position:absolute;z-index:3;right:20px;top:20px;font-size:10px;letter-spacing:.22em;
     text-transform:uppercase;color:#8A837A;border:1px solid rgba(242,238,232,.16);
     border-radius:999px;padding:5px 10px;pointer-events:none}
+  /* a tall or narrow frame: the text sits on top, the house below it */
+  .narrow .scrim{background:linear-gradient(180deg,rgba(11,10,9,.94) 0%,rgba(11,10,9,.70) 30%,rgba(11,10,9,0) 56%),
+    linear-gradient(0deg,rgba(11,10,9,.72) 0%,rgba(11,10,9,0) 26%)}
+  .narrow .legend{display:none}
   .no3d #c{display:none}
   .no3d{background:linear-gradient(180deg,rgba(11,10,9,.6),rgba(11,10,9,.9)),url("./plan.png") right center/contain no-repeat}
   @media (max-width:640px){
@@ -538,7 +542,11 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  // 0 on a wide frame (text left, house right) … 1 on a phone (text on top, house centred lower)
+  narrow = Math.min(1, Math.max(0, (1.75 - camera.aspect) / 0.95));
+  document.body.classList.toggle("narrow", narrow > 0.25);
 }
+let narrow = 0;
 new ResizeObserver(resize).observe(document.body);
 resize();
 
@@ -546,13 +554,13 @@ const pos = new THREE.Vector3();
 const look = new THREE.Vector3();
 function place(t) {
   const k = smooth(Math.min(t / DUR, 1));
-  const r = lerp(START.r, END.r, k);
+  const r = lerp(START.r, END.r, k) * (1 + 0.32 * narrow);
   const phi = lerp(START.phi, END.phi, k) + pointer.y * 0.045 * k;
   const drift = Math.sin(Math.max(0, t - DUR) * 0.13) * 0.16;
   const theta = lerp(START.theta, END.theta, k) + drift * k + pointer.x * 0.10 * k;
   const sp = Math.sin(phi);
   pos.set(CENTER.x + r * sp * Math.sin(theta), CENTER.y + r * Math.cos(phi), CENTER.z + r * sp * Math.cos(theta));
-  look.set(CENTER.x + LOOK.dx, CENTER.y - LOOK.dy, CENTER.z - 0.25);
+  look.set(CENTER.x + LOOK.dx * (1 - narrow), CENTER.y - lerp(LOOK.dy, -2.6, narrow), CENTER.z - 0.25);
   camera.position.copy(pos);
   camera.lookAt(look);
 }

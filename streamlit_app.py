@@ -514,7 +514,7 @@ def run_check(reading: PlanReading, building: str, klass: int, file_name: str) -
         ss.imgs["marked"] = annotate(ss.imgs["plan"], reading, findings)
         ss.imgs.pop("improved", None)
         ss.rec = {"id": ss.cid, "ts": time.time(), "file_name": file_name, "building": building, "klass": klass, "lang": L,
-                  "counts": counts_of(findings), "model": llm.used_model, "summary": result.summary,
+                  "counts": counts_of(findings), "model": llm.used_model, "summary": result.summary, "skipped": list(llm.failed),
                   "reading": reading.model_dump(), "findings": findings, "ctx": ctx,
                   "improvement": None, "improved_findings": None, "improved_counts": None, "improved_summary": None}
         ss.docx = make_docx(ss.rec, ss.imgs)
@@ -642,6 +642,8 @@ if ss.view == "check":
         section(t(L, "results"), BUILDINGS.get(rec["building"], {}).get(L, ""))
         if rec.get("model"):
             st.caption(f"{t(L, 'answered_by')}: {rec['model']}")
+        for msg in rec.get("skipped") or []:
+            st.caption(f"⚠ {msg}")
         if rec.get("summary"):
             st.write(rec["summary"])
         for i, f in enumerate(rec["findings"], 1):
@@ -798,6 +800,8 @@ if ss.view == "chat":
                 lang_name = "қазақ тілінде" if L == "kk" else "на русском языке"
                 answer = st.write_stream(llm.stream(prompt, CHAT_SYSTEM.format(lang=lang_name)))
                 st.caption(f"{t(L, 'answered_by')}: {llm.used_model}")
+                for msg in llm.failed:
+                    st.caption(f"⚠ {msg}")
                 show_sources(found)
                 slim = [{"code": c["code"], "clause": c["clause"], "lang": c.get("lang"), "text": c["text"][:900]} for c in found]
                 ss.chat.append({"role": "assistant", "content": answer, "sources": slim})
