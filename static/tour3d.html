@@ -1217,6 +1217,11 @@ function cine(on) {
   } catch (e) { /* cross-origin: the interface simply stays visible */ }
 }
 
+/* an interval safety net: even if the render loop is paused, a stuck curtain clears itself */
+setInterval(() => {
+  if (cineAt && !walk && performance.now() - cineAt > 10000) cine(false);
+}, 1000);
+
 /* the parent shows a still of the room while this frame is still loading; drop it as soon as we render */
 function sceneReady(on) {
   try { window.parent.document.documentElement.classList.toggle("qn-scene-ready", !!on); } catch (e) {}
@@ -1468,10 +1473,11 @@ let moFrame = 0;
 function watchNav() {
   if (watchNav.on) return;
   watchNav.on = true;
-  /* react on the click itself, not on the rerun that follows: the camera starts moving immediately.
-     The class is removed only by a real walk ending, and the 12 s guard covers a lost walk. */
+  /* hide the interface when the tab is CLICKED (not on pointerdown: making the UI pointer-events:none
+     during pointerdown swallowed the click itself, so the tab never switched) */
   try {
-    window.parent.document.addEventListener("pointerdown", ev => {
+    const doc = window.parent.document;
+    doc.addEventListener("click", ev => {
       const btn = ev.target && ev.target.closest ? ev.target.closest('[data-testid="stButtonGroup"] button') : null;
       if (!btn) return;
       const group = btn.closest('[data-testid="stButtonGroup"]');
@@ -1479,7 +1485,11 @@ function watchNav() {
       if (btn.getAttribute("aria-checked") === "true") return;      // same section: nothing to walk
       if (walk) return;
       cineAt = performance.now();
-      try { window.parent.document.documentElement.classList.add("qn-cine"); } catch (e) {}
+      doc.documentElement.classList.add("qn-cine");
+    }, true);
+    /* safety: a stuck curtain must never leave the interface unclickable */
+    doc.addEventListener("pointerdown", () => {
+      if (!walk && cineAt) cine(false);
     }, true);
   } catch (e) { /* cross-origin: stay put */ }
   try {
@@ -1635,7 +1645,7 @@ function frame(now) {
   const t = (now - t0) / 1000;
   const dt = Math.min(0.6, (now - lastNow) / 1000);   // real time: the walk must keep its duration even on slow frames
   lastNow = now;
-  if (cineAt && now - cineAt > 12000) cine(false);   // a lost walk must never trap the interface
+  if (cineAt && now - cineAt > 10000 && !walk) cine(false);   // a lost curtain must never trap the interface
   if (MODE === "rooms") updateRooms(t, dt);
   else placeDollhouse(t);
 
