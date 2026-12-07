@@ -224,6 +224,62 @@ code{background:rgba(217,164,91,.10);color:#E9C98F;border-radius:6px}
 </style>
 """, unsafe_allow_html=True)
 
+# ---- motion: only right after a calculation (the markup gets .qn-a for one run) ------------
+_CARD = '[data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .qn-card.qn-a'
+st.markdown("<style>" + """
+@property --n{syntax:"<integer>";inherits:false;initial-value:0}
+@property --p{syntax:"<number>";inherits:true;initial-value:0}
+.qn-num{--n:var(--to);counter-reset:n var(--n)}
+.qn-num::after{content:counter(n)}
+@keyframes qnUp{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes qnCount{from{--n:0}}
+@keyframes qnRing{from{--p:0}}
+@keyframes qnPop{0%{opacity:0;transform:scale(.6)}60%{opacity:1;transform:scale(1.08)}100%{transform:none}}
+@keyframes qnBlur{from{opacity:0;filter:blur(8px);transform:translateY(6px)}to{opacity:1;filter:none;transform:none}}
+@keyframes qnLine{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes qnSlide{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:none}}
+@keyframes qnWipe{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes qnScan{0%{top:0;opacity:0}8%{opacity:1}85%{opacity:1}100%{top:100%;opacity:0}}
+@keyframes qnGlow{0%,100%{box-shadow:0 0 0 0 rgba(255,122,110,0)}40%{box-shadow:0 0 0 6px rgba(255,122,110,.22)}}
+@keyframes qnSheen{from{background-position:-160% 0}to{background-position:260% 0}}
+
+.qn-h b{position:relative}
+@media (prefers-reduced-motion: no-preference){
+  /* KPI tiles rise one after another, their numbers count up, the ring fills */
+  .qn-kpis.qn-a .qn-kpi{animation:qnUp .6s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i) * 80ms + 250ms)}
+  .qn-kpis.qn-a .qn-num{animation:qnCount 1.2s cubic-bezier(.16,.8,.3,1) both;animation-delay:calc(var(--i) * 80ms + 350ms)}
+  .qn-kpis.qn-a .qn-score .ring{animation:qnRing 1.6s cubic-bezier(.16,.8,.3,1) both .3s}
+  .qn-kpis.qn-a .qn-score .qn-num{animation-duration:1.6s;animation-delay:.3s}
+  .qn-kpis.qn-a .qn-score b.g{animation:qnBlur .6s ease both 1.3s}
+  .qn-kpis.qn-a .qn-kpi::after{content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(105deg,transparent 35%,rgba(242,238,232,.10) 50%,transparent 65%) no-repeat;background-size:60% 100%;
+    animation:qnSheen 1.1s ease both;animation-delay:calc(var(--i) * 80ms + 700ms)}
+  /* the plan is scanned: a brass line runs down while the drawing appears behind it */
+  [data-testid="stColumn"]:has(.qn-kpis.qn-a) [data-testid="stImage"]{position:relative}
+  [data-testid="stColumn"]:has(.qn-kpis.qn-a) [data-testid="stImage"] img{animation:qnWipe 1.3s cubic-bezier(.6,.05,.3,1) both .35s}
+  [data-testid="stColumn"]:has(.qn-kpis.qn-a) [data-testid="stImage"]::after{content:"";position:absolute;left:-2%;right:-2%;height:3px;
+    background:linear-gradient(90deg,transparent,#E4B26C 20%,#fff3dc 50%,#E4B26C 80%,transparent);
+    box-shadow:0 0 22px 6px rgba(217,164,91,.55);animation:qnScan 1.3s cubic-bezier(.6,.05,.3,1) both .35s;pointer-events:none}
+  /* titles, summary */
+  .qn-h.qn-a b{animation:qnBlur .6s ease both}
+  .qn-h.qn-a span{animation:qnPop .5s ease both .25s}
+  .qn-h.qn-a b::after{content:"";position:absolute;left:0;right:0;bottom:-4px;height:1px;background:var(--qn-brass);
+    transform-origin:left;animation:qnLine .8s cubic-bezier(.2,.7,.2,1) both .2s}
+  .qn-sum.qn-a{animation:qnBlur .8s ease both .35s}
+  /* change cards slide in, their size chips pop */
+  .qn-change.qn-a{animation:qnSlide .55s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i) * 110ms + 300ms)}
+  .qn-change.qn-a .qn-delta{animation:qnPop .45s ease both;animation-delay:calc(var(--i) * 110ms + var(--j) * 90ms + 650ms)}
+  .qn-change.qn-a .n{animation:qnPop .45s ease both;animation-delay:calc(var(--i) * 110ms + 450ms)}
+  /* finding cards */
+  """ + _CARD + """){animation:qnUp .55s cubic-bezier(.2,.7,.2,1) both}
+  """ + _CARD + """) .qn-badge{animation:qnPop .45s ease both}
+  """ + _CARD + """) .qn-fail{animation:qnPop .45s ease both,qnGlow 1.4s ease 2}
+  """ + "\n".join(f'{_CARD}.qn-ci-{i}){{animation-delay:{0.45 + 0.08 * i:.2f}s}}'
+                  f'{_CARD}.qn-ci-{i}) .qn-badge{{animation-delay:{0.7 + 0.08 * i:.2f}s,{0.9 + 0.08 * i:.2f}s}}'
+                  for i in range(1, 15)) + """
+}
+</style>""", unsafe_allow_html=True)
+
 
 # ---- settings and shared objects -------------------------------------------------
 
@@ -289,6 +345,7 @@ def open_check(cid: str) -> bool:
         return False
     ss.imgs = rec.pop("images")
     ss.rec, ss.cid = rec, cid
+    ss._fresh = ss._fresh_imp = True
     try:
         ss.docx = make_docx(rec, ss.imgs)
     except Exception:
@@ -466,7 +523,12 @@ def score_of(c: dict | None) -> int | None:
     return round(100 * (c.get("ok", 0) + 0.5 * c.get("warn", 0)) / n) if n else None
 
 
-def score_tile(before: dict, after: dict | None = None) -> str:
+def count(n: int, a: bool) -> str:
+    """A number; right after a calculation it counts up from zero (CSS @property, no script)."""
+    return f"<span class='qn-num' style='--to:{int(n)}'></span>" if a else f"{n}"
+
+
+def score_tile(before: dict, after: dict | None = None, a: bool = False) -> str:
     s0, s1 = score_of(before), score_of(after) if after else None
     sc = s1 if s1 is not None else s0
     if sc is None:
@@ -474,20 +536,20 @@ def score_tile(before: dict, after: dict | None = None) -> str:
     grade, color = next((g, c) for lim, g, c in ((90, "grade_a", "var(--qn-ok)"), (70, "grade_b", "var(--qn-brass)"),
                                                   (50, "grade_c", "var(--qn-warn)"), (-1, "grade_d", "var(--qn-fail)")) if sc >= lim)
     shown = f"{s0} → {s1}" if s1 is not None else f"{sc} / 100"
-    return (f"<div class='qn-kpi qn-score' style='--p:{sc};--rc:{color}'><div class='ring'><span>{sc}</span></div>"
+    return (f"<div class='qn-kpi qn-score' style='--p:{sc};--rc:{color};--i:0'><div class='ring'><span>{count(sc, a)}</span></div>"
             f"<div><label>{html.escape(t(L, 'score'))}</label><b class='g'>{html.escape(t(L, grade))}</b>"
             f"<label>{shown}</label></div></div>")
 
 
-def kpis(before: dict, after: dict | None = None) -> str:
-    tiles = [score_tile(before, after)]
-    for k in ORDER:
+def kpis(before: dict, after: dict | None = None, a: bool = False) -> str:
+    tiles = [score_tile(before, after, a)]
+    for i, k in enumerate(ORDER, 1):
         if after is None:
-            val = f"{before.get(k, 0)}"
+            val = count(before.get(k, 0), a)
         else:
-            val = f"<small>{before.get(k, 0)} → </small><i>{after.get(k, 0)}</i>"
-        tiles.append(f"<div class='qn-kpi qn-k-{k}'><b>{val}</b><label>{html.escape(STATUS[L][k])}</label></div>")
-    return f"<div class='qn-kpis'>{''.join(tiles)}</div>"
+            val = f"<small>{before.get(k, 0)} → </small><i>{count(after.get(k, 0), a)}</i>"
+        tiles.append(f"<div class='qn-kpi qn-k-{k}' style='--i:{i}'><b>{val}</b><label>{html.escape(STATUS[L][k])}</label></div>")
+    return f"<div class='qn-kpis{' qn-a' if a else ''}'>{''.join(tiles)}</div>"
 
 
 def img_size(png: bytes) -> tuple[int, int]:
@@ -587,17 +649,22 @@ if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {{   // a short hin
 </script>""", height=height)
 
 
-def section(title: str, kicker: str = "") -> None:
-    st.markdown(f"<div class='qn-h'><b>{html.escape(title)}</b><span>{html.escape(kicker)}</span></div>", unsafe_allow_html=True)
+def section(title: str, kicker: str = "", a: bool = False) -> None:
+    st.markdown(f"<div class='qn-h{' qn-a' if a else ''}'><b>{html.escape(title)}</b><span>{html.escape(kicker)}</span></div>",
+                unsafe_allow_html=True)
+
+
+def summary(text: str, a: bool = False) -> None:
+    st.markdown(f"<p class='qn-sum{' qn-a' if a else ''}'>{html.escape(text)}</p>", unsafe_allow_html=True)
 
 
 def when(ts) -> str:
     return time.strftime("%d.%m.%Y %H:%M", time.gmtime((ts or 0) + 5 * 3600))  # Kazakhstan, UTC+5
 
 
-def finding_card(i: int, f: dict) -> None:
+def finding_card(i: int, f: dict, a: bool = False) -> None:
     with st.container(border=True):
-        st.markdown("<span class='qn-card'></span>", unsafe_allow_html=True)
+        st.markdown(f"<span class='qn-card{f' qn-a qn-ci-{min(i, 14)}' if a else ''}'></span>", unsafe_allow_html=True)
         head = f"**{i}. {html.escape(f['element'])}** — {html.escape(f['topic'])}"
         st.markdown(f"{badge(f['status'])} &nbsp; {head}", unsafe_allow_html=True)
         a, b, c = st.columns([4, 5, 5])
@@ -629,6 +696,8 @@ def run_check(reading: PlanReading, building: str, klass: int, file_name: str) -
         ss.docx = make_docx(ss.rec, ss.imgs)
         store.save_check(ss.user, ss.cid, ss.rec, {"plan": ss.imgs["plan"], "marked": ss.imgs["marked"]})
         s.update(label=t(L, "done"), state="complete")
+    ss._fresh = True
+    st.toast(t(L, "done"), icon="✅")
 
 
 def new_check(png: bytes, file_name: str, building: str, klass: int) -> None:
@@ -653,6 +722,8 @@ def run_improve() -> None:
                    improved_summary=result.summary, improved_model=llm.used_model)
         store.save_check(ss.user, ss.cid, rec, {"improved": ss.imgs["improved"]})
         s.update(label=t(L, "improve_done"), state="complete")
+    ss._fresh_imp = True
+    st.toast(t(L, "improve_done"), icon="✨")
 
 
 def _sample(kind: str) -> None:
@@ -660,28 +731,28 @@ def _sample(kind: str) -> None:
     ss._run_sample = kind
 
 
-def show_improvement(rec: dict) -> None:
+def show_improvement(rec: dict, a: bool = False) -> None:
     imp = Improvement.model_validate(rec["improvement"])
     els = {e["id"]: e for e in rec["reading"]["elements"]}
-    st.write(imp.summary)
-    st.markdown(f"<p class='qn-meta'>{t(L, 'before')} → {t(L, 'after')}</p>" + kpis(rec["counts"], rec["improved_counts"]),
+    summary(imp.summary, a)
+    st.markdown(f"<p class='qn-meta'>{t(L, 'before')} → {t(L, 'after')}</p>" + kpis(rec["counts"], rec["improved_counts"], a),
                 unsafe_allow_html=True)
-    a, b = st.columns([7, 5], gap="large")
-    with a:
+    col_plan, col_changes = st.columns([7, 5], gap="large")
+    with col_plan:
         if ss.imgs.get("improved"):
             compare(ss.imgs.get("marked") or ss.imgs["plan"], ss.imgs["improved"], height=500)
             st.caption("⟷ " + t(L, "cmp_hint"))
             st.download_button(t(L, "improved_dl"), ss.imgs["improved"], file_name="QurylysNorm_improved.png",
                                mime="image/png", use_container_width=True)
-    with b:
+    with col_changes:
         st.markdown(f"**{t(L, 'changes')}**")
         for i, c in enumerate(imp.changes, 1):
             e = els.get(c.element_id, {})
             deltas = []
             for field, new, unit in (("area_m2", c.new_area_m2, "м²"), ("width_m", c.new_width_m, "м"), ("length_m", c.new_length_m, "м")):
                 if new is not None and new != e.get(field):
-                    deltas.append(f"<span class='qn-delta'>{num(e.get(field))} → {num(new)} {unit}</span>")
-            st.markdown(f"<div class='qn-change'><span class='n'>{i}</span><b>{html.escape(c.element)}</b>"
+                    deltas.append(f"<span class='qn-delta' style='--j:{len(deltas)}'>{num(e.get(field))} → {num(new)} {unit}</span>")
+            st.markdown(f"<div class='qn-change{' qn-a' if a else ''}' style='--i:{min(i, 10)}'><span class='n'>{i}</span><b>{html.escape(c.element)}</b>"
                         f"<div class='act'>{html.escape(c.action)}</div>{''.join(deltas)}"
                         f"<div class='fx'>{html.escape(c.fixes)}</div></div>", unsafe_allow_html=True)
         if imp.tradeoffs:
@@ -731,6 +802,7 @@ if ss.view == "check":
             st.error(f"{t(L, 'ai_error')} ({e.__class__.__name__}: {str(e)[:200]})")
 
     rec = ss.get("rec")
+    anim, anim_imp = ss.pop("_fresh", False), ss.pop("_fresh_imp", False)  # animate only what has just been calculated or opened
     if not rec:
         with right:
             steps = "".join(f"<div class='qn-step{' qn-new' if i == 4 else ''}'><span>0{i}</span><b>{html.escape(t(L, f'step{i}_t'))}</b>"
@@ -747,7 +819,7 @@ if ss.view == "check":
                 st_iframe(plan3d_src(rec, ss.imgs), height=480, scrolling=False)
             else:
                 st.image(ss.imgs.get("marked") or ss.imgs["plan"], use_container_width=True)
-            st.markdown(kpis(rec["counts"]), unsafe_allow_html=True)
+            st.markdown(kpis(rec["counts"], a=anim), unsafe_allow_html=True)
         with left:
             st.markdown(f"<p class='qn-meta'>{t(L, 'plan_tab')}: <b>{html.escape(rec.get('file_name') or '')}</b> · "
                         f"{when(rec.get('ts'))}</p>", unsafe_allow_html=True)
@@ -756,18 +828,18 @@ if ss.view == "check":
                                    mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                                    use_container_width=True)
 
-        section(t(L, "results"), BUILDINGS.get(rec["building"], {}).get(L, ""))
+        section(t(L, "results"), BUILDINGS.get(rec["building"], {}).get(L, ""), a=anim)
         if rec.get("model"):
             st.caption(f"{t(L, 'answered_by')}: {rec['model']}")
         for msg in rec.get("skipped") or []:
             st.caption(f"⚠ {msg}")
         if rec.get("summary"):
-            st.write(rec["summary"])
+            summary(rec["summary"], a=anim)
         for i, f in enumerate(rec["findings"], 1):
-            finding_card(i, f)
+            finding_card(i, f, a=anim)
 
         # ---- improvement ----
-        section(t(L, "improve_title"), "✦ AI")
+        section(t(L, "improve_title"), "✦ AI", a=anim)
         bad = [f for f in rec["findings"] if f["status"] in ("fail", "warn")]
         if not bad:
             st.success(t(L, "nothing_to_fix"))
@@ -777,7 +849,7 @@ if ss.view == "check":
                             unsafe_allow_html=True)
             label = t(L, "improve_again") if rec.get("improvement") else t(L, "improve_btn")
             if rec.get("improvement"):
-                show_improvement(rec)
+                show_improvement(rec, a=anim_imp)
             if st.button("✦  " + label, type="secondary" if rec.get("improvement") else "primary"):
                 try:
                     run_improve()
