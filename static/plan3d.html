@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html>
 <head>
 <meta charset="utf-8">
@@ -301,6 +301,12 @@ const bounds = rooms.reduce((b, r) => {
   return { x0: Math.min(b.x0, x0), x1: Math.max(b.x1, x1), z0: Math.min(b.z0, z0), z1: Math.max(b.z1, z1) };
 }, { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 });
 
+/* doors read by the AI from the plan take priority over the heuristic ones */
+const DOORS = Array.isArray(D.doors) ? D.doors : [];
+const HAS_DOORS = DOORS.length > 0;
+const doorGroup = new THREE.Group();
+scene.add(doorGroup);
+
 rooms.forEach(room => {
   const w = room.a.w, d = room.a.d;
   const deco = new THREE.Group();
@@ -327,7 +333,7 @@ rooms.forEach(room => {
         slab(TW * 1.6, h, len, glassMat, side.s * (w / 2), y, 0, openings);
         slab(TW * 2.2, 0.04, len + 0.1, frameMat, side.s * (w / 2), y - h / 2 - 0.02, 0, openings);
       }
-    } else {
+    } else if (!HAS_DOORS) {
       const len = Math.min(0.95, (side.ax === "z" ? w : d) * 0.32), h = HWALL * 0.72;
       if (side.ax === "z") slab(len, h, 0.05, doorMat, 0, h / 2, side.s * (d / 2), openings);
       else slab(0.05, h, len, doorMat, side.s * (w / 2), h / 2, 0, openings);
@@ -339,6 +345,23 @@ rooms.forEach(room => {
   room.openings = openings;
   room.furniture = furniture;
 });
+
+/* doors the AI found on the plan: leaf in the opening, always visible */
+if (HAS_DOORS) {
+  for (const d of DOORS) {
+    const s = d.b || [];
+    if (s.length !== 4) continue;
+    const x0 = toX(s[1]), x1 = toX(s[3]), z0 = toZ(s[0]), z1 = toZ(s[2]);
+    const ww = Math.abs(x1 - x0), dd = Math.abs(z1 - z0);
+    if (ww < 0.12 && dd < 0.12) continue;
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const horiz = d.a === "h" || ww >= dd;
+    const h = HWALL * 0.72;
+    if (horiz) slab(Math.max(0.35, ww), h, 0.055, doorMat, cx, h / 2, cz, doorGroup);
+    else slab(0.055, h, Math.max(0.35, dd), doorMat, cx, h / 2, cz, doorGroup);
+    slab(horiz ? Math.max(0.35, ww) : 0.07, 0.014, horiz ? 0.07 : Math.max(0.35, dd), frameMat, cx, 0.02, cz, doorGroup);
+  }
+}
 
 function layout(room, p) {
   const k = p;
@@ -488,7 +511,8 @@ function frame(now) {
   renderer.render(scene, camera);
 }
 requestAnimationFrame(frame);
-window.__qn3d = { rooms: rooms.length, hasAfter, furn: FURN_ON,
+window.__qn3d = { rooms: rooms.length, hasAfter, furn: FURN_ON, doors: DOORS.length,
+  doorMeshes: doorGroup.children.length,
   furnVisible: rooms.some(r => r.furniture && r.furniture.visible),
   openingMeshes: rooms.reduce((n, r) => n + (r.openings ? r.openings.children.length : 0), 0) };
 </script>

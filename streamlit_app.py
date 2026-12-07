@@ -1,4 +1,4 @@
-﻿"""QurylysNorm AI — checks a floor plan against the building codes of Kazakhstan (ҚН/СП).
+"""QurylysNorm AI — checks a floor plan against the building codes of Kazakhstan (ҚН/СП).
 
 Linked functions in one scenario:
   1. the plan is read by a Vision LLM (rooms, corridors, sizes);
@@ -722,7 +722,14 @@ def plan3d_src(rec: dict, imgs: dict, furn: bool = True) -> str:
         rooms.append(r)
     texts = {**STATUS[L], "none": t(L, "p3d_none"), "before": t(L, "was"), "after": t(L, "now"),
              "hint": t(L, "p3d_hint"), "empty": t(L, "p3d_empty")}
-    data = json.dumps({"aspect": round(w / h, 3), "t": texts, "rooms": rooms}, ensure_ascii=False, separators=(",", ":"))
+    doors = []
+    for d in (reading.doors or []):
+        s = list(d.span or [])
+        if len(s) != 4 or (s[2] - s[0]) < 3 or (s[3] - s[1]) < 3:
+            continue                                  # a door is a thin opening, not a room-sized box
+        doors.append({"b": s, "a": "v" if d.axis == "v" else "h"})
+    data = json.dumps({"aspect": round(w / h, 3), "t": texts, "rooms": rooms, "doors": doors},
+                      ensure_ascii=False, separators=(",", ":"))
     return "app/static/plan3d.html" + ("" if furn else "?furn=0") + "#" + quote(data, safe="")
 
 

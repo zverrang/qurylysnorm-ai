@@ -31,6 +31,16 @@ class Element(BaseModel):
     source: str = Field(description="'written' if numbers are printed on the plan, 'measured' if derived from dimension lines/scale, 'estimated' if guessed")
 
 
+class Door(BaseModel):
+    """A door opening read from the plan (used by the 3D model to place real doors)."""
+    between: list[int] = Field(default_factory=list,
+                               description="ids of the spaces the door connects; if only one is known, list it alone")
+    span: list[int] = Field(description="[ymin, xmin, ymax, xmax] of the door opening on the image, each 0..1000")
+    axis: str = Field(description="'h' if the wall carrying the door runs horizontally on the plan, 'v' if vertically")
+    width_m: Optional[float] = None
+    kind: str = Field(default="unknown", description="hinged, sliding, opening (no leaf) or unknown")
+
+
 class PlanReading(BaseModel):
     building_type: str = Field(description="apartment, single_family_house, public_building or unknown")
     title: str
@@ -38,6 +48,8 @@ class PlanReading(BaseModel):
     total_area_m2: Optional[float] = None
     scale_note: str = Field(description="how sizes were obtained: printed areas, dimension lines, scale bar, or none")
     elements: list[Element]
+    doors: list[Door] = Field(default_factory=list,
+                              description="every door opening you can see; empty list if none are distinguishable")
     uncertainties: list[str] = Field(description="what could not be read reliably")
 
 
@@ -66,6 +78,10 @@ Read the image carefully. List every room, corridor, hall, bathroom, balcony and
 Use the numbers printed on the plan (areas in m², dimension lines in mm or m). Convert mm to m.
 Never invent precise numbers: if a size is not printed and there is no scale, give your best estimate and mark source='estimated'.
 Give a box_2d for every element, normalised to 0..1000 as [ymin, xmin, ymax, xmax].
+Also find the DOORS: a door is a gap in a wall, usually drawn with a quarter-circle swing arc or a double line that leaves the wall.
+Mark every door in `doors` with the exact opening box_2d (0..1000), the wall direction ('h' when the wall runs left-to-right, 'v' when top-to-bottom),
+the ids of the two spaces it connects (from your element list), and the kind (hinged / sliding / opening if no leaf is drawn).
+Do not report windows as doors: a window is a thin line inside an unbroken wall and never has a swing arc.
 Write names and notes {lang}."""
 
 CHECK_SYSTEM = """You are QurylysNorm AI, an expert on the building codes of the Republic of Kazakhstan (ҚН/СП РК, СН РК, СП РК).
