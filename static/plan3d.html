@@ -1,0 +1,271 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QurylysNorm AI — 3D plan</title>
+<style>
+  html,body{margin:0;height:100%;background:#0B0A09;overflow:hidden;font-family:Manrope,system-ui,sans-serif;color:#F2EEE8}
+  #c{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+  #c.drag{cursor:grabbing}
+  .bar{position:absolute;left:14px;right:14px;top:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;z-index:3;pointer-events:none}
+  .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:10.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:#A39C92}
+  .legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+  .toggle{pointer-events:auto;display:inline-flex;flex:none;background:rgba(20,17,14,.8);border:1px solid rgba(242,238,232,.14);border-radius:999px;padding:3px}
+  .toggle button{border:0;background:transparent;color:#A39C92;font:600 12.5px Manrope,system-ui,sans-serif;padding:6px 14px;border-radius:999px;cursor:pointer;transition:background .18s,color .18s}
+  .toggle button.on{background:#D9A45B;color:#191207}
+  .lbl{position:absolute;left:0;top:0;z-index:2;pointer-events:none;font:800 11px Manrope,system-ui,sans-serif;width:22px;height:22px;margin:-11px 0 0 -11px;
+    border-radius:50%;display:grid;place-items:center;color:#F2EEE8;background:rgba(16,13,10,.88);border:1.5px solid var(--c);box-shadow:0 6px 16px -6px #000;will-change:transform}
+  .tip{position:absolute;left:0;top:0;z-index:4;pointer-events:none;max-width:270px;padding:10px 12px;border-radius:12px;background:rgba(16,14,12,.95);
+    border:1px solid rgba(242,238,232,.16);font-size:12.5px;line-height:1.45;color:#DCD5CA;opacity:0;transition:opacity .12s;box-shadow:0 18px 40px -18px #000}
+  .tip b{display:block;font-size:13.5px;color:#F2EEE8;margin-bottom:2px}
+  .tip .st{display:inline-block;margin:5px 0 4px;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;border:1px solid}
+  .tip ul{margin:2px 0 0;padding-left:16px}
+  .hint{position:absolute;right:14px;bottom:10px;font-size:11px;color:#6f685f;z-index:3;pointer-events:none}
+  .empty{position:absolute;inset:0;display:grid;place-items:center;color:#A39C92;font-size:14px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="bar"><div class="legend" id="legend"></div><div class="toggle" id="toggle" hidden><button data-k="0" class="on"></button><button data-k="1"></button></div></div>
+<div id="labels"></div>
+<div class="tip" id="tip"></div>
+<div class="hint" id="hint"></div>
+<script type="module">
+import * as THREE from "./vendor/three.module.min.js";
+
+/* data comes in the URL hash: {aspect, t: texts, rooms: [{i, n, a, b:[y0,x0,y1,x1], s, tp, b2?, a2?, s2?, tp2?}]} */
+let D;
+try { D = JSON.parse(decodeURIComponent(location.hash.slice(1))); } catch (e) { D = null; }
+const T = (D && D.t) || {};
+const COL = { fail: "#FF7A6E", warn: "#F2B84B", ok: "#7FCBA0", no_norm: "#B3ABA0", none: "#6E675F" };
+const ORDER = ["fail", "warn", "ok", "no_norm", "none"];
+
+if (!D || !D.rooms || !D.rooms.length) {
+  document.body.insertAdjacentHTML("beforeend", `<div class="empty">${T.empty || "—"}</div>`);
+  throw new Error("no rooms");
+}
+
+const hasAfter = D.rooms.some(r => r.s2);
+const used = new Set(D.rooms.flatMap(r => [r.s, r.s2]).filter(Boolean));
+document.getElementById("legend").innerHTML = ORDER.filter(k => used.has(k))
+  .map(k => `<span><i style="background:${COL[k]}"></i>${T[k] || k}</span>`).join("");
+document.getElementById("hint").textContent = T.hint || "";
+
+/* ---------- renderer and scene ---------- */
+const canvas = document.getElementById("c");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#0B0A09");
+scene.fog = new THREE.Fog("#0B0A09", 26, 48);
+const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 120);
+
+scene.add(new THREE.HemisphereLight("#fff4e6", "#2a2118", 1.25));
+const sun = new THREE.DirectionalLight("#ffe7c4", 2.1);
+sun.position.set(-7, 14, 9);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.02;
+Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 40 });
+scene.add(sun);
+
+/* the plan is 12 units wide; its depth follows the image */
+const W = 12, DZ = 12 / Math.max(0.4, Math.min(2.5, D.aspect || 1.4));
+const HWALL = 0.85, TW = 0.07, GAP = 0.05;
+const toX = x => (x / 1000 - 0.5) * W, toZ = y => (y / 1000 - 0.5) * DZ;
+
+const base = new THREE.Mesh(new THREE.BoxGeometry(W + 1.2, 0.24, DZ + 1.2),
+  new THREE.MeshStandardMaterial({ color: "#1a1612", roughness: 0.95 }));
+base.position.y = -0.14;
+base.receiveShadow = true;
+scene.add(base);
+const grid = new THREE.GridHelper(Math.max(W, DZ) + 1.2, Math.round(Math.max(W, DZ) + 1.2), "#3a3027", "#241e19");
+grid.position.y = -0.015;
+grid.material.transparent = true; grid.material.opacity = 0.55;
+scene.add(grid);
+
+const wallMat = new THREE.MeshStandardMaterial({ color: "#E9E1D5", roughness: 0.78 });
+const capMat = new THREE.MeshStandardMaterial({ color: "#F6F0E6", roughness: 0.6 });
+const unit = new THREE.BoxGeometry(1, 1, 1);
+
+function boxOf(b) {   // [y0,x0,y1,x1] → centre and size in the world, a little inside so neighbours never share a face
+  const x0 = toX(b[1]), x1 = toX(b[3]), z0 = toZ(b[0]), z1 = toZ(b[2]);
+  return { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, w: Math.max(0.3, x1 - x0 - 2 * GAP), d: Math.max(0.3, z1 - z0 - 2 * GAP) };
+}
+
+const rooms = D.rooms.map((r, i) => {
+  const g = new THREE.Group();
+  const col = new THREE.Color(COL[r.s] || COL.none);
+  const floorMat = new THREE.MeshStandardMaterial({ color: col.clone(), roughness: 0.55, emissive: col.clone(), emissiveIntensity: 0.16 });
+  const floor = new THREE.Mesh(unit, floorMat);
+  floor.receiveShadow = true;
+  floor.userData.room = i;
+  g.add(floor);
+  const walls = [0, 1, 2, 3].map(() => {
+    const m = new THREE.Mesh(unit, wallMat);
+    m.castShadow = true; m.receiveShadow = true; m.userData.room = i;
+    g.add(m);
+    return m;
+  });
+  const caps = [0, 1, 2, 3].map(() => { const m = new THREE.Mesh(unit, capMat); g.add(m); return m; });
+  scene.add(g);
+  const lbl = document.createElement("div");
+  lbl.className = "lbl";
+  lbl.textContent = r.i;
+  document.getElementById("labels").appendChild(lbl);
+  const a = boxOf(r.b), b = r.b2 ? boxOf(r.b2) : a;
+  return { r, g, floor, floorMat, walls, caps, lbl, a, b, c1: col, c2: new THREE.Color(COL[r.s2 || r.s] || COL.none),
+           fy: 0.012 + i * 0.006 };   // each floor at its own height: overlapping boxes never flicker
+});
+
+function layout(room, p) {
+  const k = p;
+  const cx = room.a.cx + (room.b.cx - room.a.cx) * k, cz = room.a.cz + (room.b.cz - room.a.cz) * k;
+  const w = room.a.w + (room.b.w - room.a.w) * k, d = room.a.d + (room.b.d - room.a.d) * k;
+  room.floor.scale.set(w, 0.05, d);
+  room.floor.position.set(cx, room.fy, cz);
+  const h = HWALL, y = h / 2;
+  const [n, s, e, wv] = room.walls;
+  n.scale.set(w + TW, h, TW); n.position.set(cx, y, cz - d / 2);
+  s.scale.set(w + TW, h, TW); s.position.set(cx, y, cz + d / 2);
+  e.scale.set(TW, h, d - TW); e.position.set(cx + w / 2, y, cz);
+  wv.scale.set(TW, h, d - TW); wv.position.set(cx - w / 2, y, cz);
+  const [cn, cs, ce, cw] = room.caps, cy = h + 0.01 + room.fy * 0.2;
+  cn.scale.set(w + TW + 0.02, 0.02, TW + 0.02); cn.position.set(cx, cy, cz - d / 2);
+  cs.scale.set(w + TW + 0.02, 0.02, TW + 0.02); cs.position.set(cx, cy, cz + d / 2);
+  ce.scale.set(TW + 0.02, 0.02, d - TW - 0.04); ce.position.set(cx + w / 2, cy, cz);
+  cw.scale.set(TW + 0.02, 0.02, d - TW - 0.04); cw.position.set(cx - w / 2, cy, cz);
+  room.top = new THREE.Vector3(cx, h + 0.32, cz);
+  room.floorMat.color.lerpColors(room.c1, room.c2, k);
+  room.floorMat.emissive.copy(room.floorMat.color);
+}
+
+/* ---------- before / after ---------- */
+let morph = 0, morphTo = 0;
+const tg = document.getElementById("toggle");
+if (hasAfter) {
+  tg.hidden = false;
+  const [b0, b1] = tg.querySelectorAll("button");
+  b0.textContent = T.before || "Before"; b1.textContent = T.after || "After";
+  tg.addEventListener("click", e => {
+    const k = e.target.dataset.k;
+    if (k === undefined) return;
+    morphTo = +k; touched = true;
+    b0.classList.toggle("on", morphTo === 0); b1.classList.toggle("on", morphTo === 1);
+  });
+}
+
+/* ---------- camera: drag to turn, wheel to zoom, a slow turn until touched ---------- */
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const view = { theta: 0.55, phi: 0.82, zoom: 1 }, cur = { ...view };
+let touched = false, dragging = null;
+canvas.addEventListener("pointerdown", e => { dragging = { x: e.clientX, y: e.clientY }; touched = true; canvas.classList.add("drag"); canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener("pointerup", e => { dragging = null; canvas.classList.remove("drag"); });
+canvas.addEventListener("pointercancel", () => { dragging = null; canvas.classList.remove("drag"); });
+canvas.addEventListener("wheel", e => { e.preventDefault(); touched = true; view.zoom = Math.min(1.7, Math.max(0.55, view.zoom * (1 + Math.sign(e.deltaY) * 0.08))); }, { passive: false });
+
+const mouse = new THREE.Vector2(), ray = new THREE.Raycaster();
+let hover = -1, mx = 0, my = 0;
+canvas.addEventListener("pointermove", e => {
+  const r = canvas.getBoundingClientRect();
+  mx = e.clientX - r.left; my = e.clientY - r.top;
+  mouse.set((mx / r.width) * 2 - 1, -(my / r.height) * 2 + 1);
+  if (dragging) {
+    view.theta -= (e.clientX - dragging.x) * 0.006;
+    view.phi = Math.min(1.32, Math.max(0.18, view.phi - (e.clientY - dragging.y) * 0.005));
+    dragging = { x: e.clientX, y: e.clientY };
+  }
+});
+canvas.addEventListener("pointerleave", () => { mouse.set(9, 9); });
+mouse.set(9, 9);
+
+const tip = document.getElementById("tip");
+const fmt = v => (v === null || v === undefined) ? "—" : String(Math.round(v * 10) / 10).replace(".", ",");
+function showTip(i) {
+  if (i < 0) { tip.style.opacity = 0; return; }
+  const room = rooms[i], r = room.r, after = morphTo === 1 && r.s2;
+  const s = after ? r.s2 : r.s, tp = (after ? r.tp2 : r.tp) || [];
+  const area = r.a2 !== undefined && r.a2 !== null && after ? `${fmt(r.a)} → ${fmt(r.a2)} м²` : `${fmt(r.a)} м²`;
+  tip.innerHTML = `<b>${r.i}. ${esc(r.n)}</b>${area}<br><span class="st" style="color:${COL[s]};border-color:${COL[s]}66;background:${COL[s]}1f">${T[s] || s}</span>`
+    + (tp.length ? `<ul>${tp.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "");
+  const pw = canvas.clientWidth, x = mx + 16 + 270 > pw ? mx - 16 - 270 : mx + 16;
+  tip.style.transform = `translate(${Math.max(6, x)}px, ${Math.max(6, my - 10)}px)`;
+  tip.style.opacity = 1;
+}
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+function resize() {
+  const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(document.body);
+resize();
+
+let visible = true;
+new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe(canvas);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) last = performance.now(); });
+
+const tmp = new THREE.Vector3();
+let last = performance.now();
+const t0 = last;
+const meshes = rooms.flatMap(r => [r.floor, ...r.walls]);
+let lastLayout = -1;
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!visible || document.hidden) return;
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const t = (now - t0) / 1000;
+  if (!touched && !reduce) view.theta += dt * 0.07;
+  if (hasAfter && !touched && t > 2.2 && morphTo === 0 && !frame.auto) {   // show the improvement once by itself
+    frame.auto = true; tg.querySelectorAll("button")[1].click(); touched = false;
+  }
+  const k = 1 - Math.exp(-dt * 7);
+  cur.theta += (view.theta - cur.theta) * k;
+  cur.phi += (view.phi - cur.phi) * k;
+  cur.zoom += (view.zoom - cur.zoom) * k;
+  morph += (morphTo - morph) * (1 - Math.exp(-dt * 3.2));
+  if (Math.abs(morph - morphTo) < 0.0005) morph = morphTo;
+  if (morph !== lastLayout) { rooms.forEach(r => layout(r, morph)); lastLayout = morph; }
+
+  // fit the plan's bounding sphere into the narrower of the two fields of view
+  const R = Math.hypot(W, DZ) / 2 + 0.4;
+  const vf = THREE.MathUtils.degToRad(camera.fov) / 2, hf = Math.atan(Math.tan(vf) * camera.aspect);
+  const r = R / Math.sin(Math.min(vf, hf)) * 0.8 * cur.zoom;
+  const sp = Math.sin(cur.phi);
+  camera.position.set(r * sp * Math.sin(cur.theta), r * Math.cos(cur.phi), r * sp * Math.cos(cur.theta));
+  camera.lookAt(0, 0.2, 0);
+
+  ray.setFromCamera(mouse, camera);
+  const hit = dragging ? null : ray.intersectObjects(meshes, false)[0];
+  const h = hit ? hit.object.userData.room : -1;
+  if (h !== hover) { hover = h; }
+  showTip(hover);
+
+  rooms.forEach((room, i) => {
+    const s = morph > 0.5 ? (room.r.s2 || room.r.s) : room.r.s;
+    const pulse = s === "fail" && !reduce ? 0.18 + 0.16 * (0.5 + 0.5 * Math.sin(t * 2.4)) : 0.16;
+    room.floorMat.emissiveIntensity = i === hover ? 0.55 : pulse;
+    tmp.copy(room.top).project(camera);
+    const w = canvas.clientWidth, hh = canvas.clientHeight;
+    room.lbl.style.transform = `translate(${(tmp.x * 0.5 + 0.5) * w}px, ${(-tmp.y * 0.5 + 0.5) * hh}px)`;
+    room.lbl.style.setProperty("--c", COL[s] || COL.none);
+    room.lbl.style.opacity = tmp.z < 1 ? 1 : 0;
+  });
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(frame);
+window.__qn3d = { rooms: rooms.length, hasAfter };
+</script>
+</body>
+</html>

@@ -9,21 +9,24 @@ The login, the screen and the history of checks and questions survive a page rel
 """
 from __future__ import annotations
 
+import base64
 import html
+import io
 import json
 import secrets as pysecrets
 import time
 from pathlib import Path
+from urllib.parse import quote
 
 import pandas as pd
 import streamlit as st
-from streamlit.components.v1 import iframe as st_iframe
+from PIL import Image
+from streamlit.components.v1 import html as st_html, iframe as st_iframe
 
 from qn import auth, store
 from qn.ai import AI
-from qn.grok import GrokLLM
 from qn.i18n import BUILDINGS, KLASS, STATUS, t
-from qn.improve import Improvement, apply as apply_changes, draw as draw_changes, improve_plan
+from qn.improve import Improvement, apply as apply_changes, draw as draw_changes, improve_plan, scaled_box
 from qn.llm import LLM
 from qn.plan import Element, PlanReading, annotate, check_plan, norm_context, read_plan, to_png, verify
 from qn.rag import NormIndex, context_block
@@ -156,6 +159,13 @@ code{background:rgba(217,164,91,.10);color:#E9C98F;border-radius:6px}
 
 /* --- KPI tiles --- */
 .qn-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0 4px}
+.qn-score{grid-column:1/-1;display:flex;align-items:center;gap:16px;--c:var(--rc)}
+.qn-score .ring{flex:none;width:62px;height:62px;border-radius:50%;display:grid;place-items:center;
+  background:conic-gradient(var(--rc) calc(var(--p) * 1%), rgba(242,238,232,.08) 0)}
+.qn-score .ring span{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--qn-raise);
+  font-family:"Cormorant Garamond",Georgia,serif;font-size:24px;font-weight:600;color:var(--qn-ink)}
+.qn-score b.g{font-family:"Manrope",sans-serif;font-size:17px;font-weight:700;color:var(--rc);margin:2px 0}
+.qn-score label{margin:0!important}
 .qn-kpi{position:relative;padding:14px 16px 12px;border-radius:14px;background:var(--qn-raise);border:1px solid var(--qn-line);overflow:hidden}
 .qn-kpi::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--c)}
 .qn-kpi b{display:block;font-family:"Cormorant Garamond",Georgia,serif;font-weight:500;font-size:38px;line-height:1;color:var(--qn-ink)}
@@ -236,11 +246,6 @@ def get_llm(key: str, chat_model: str | None, embed_model: str | None) -> LLM:
 
 
 @st.cache_resource(show_spinner=False)
-def get_grok(key: str, model: str | None) -> GrokLLM:
-    return GrokLLM(key, model)
-
-
-@st.cache_resource(show_spinner=False)
 def get_index() -> NormIndex | None:
     if not (INDEX_DIR / "vectors.npy").exists():
         return None
@@ -255,6 +260,7 @@ ss.setdefault("questions", [])
 ss.setdefault("view", "check")
 ss.setdefault("building", "apartment")
 ss.setdefault("klass", 2)
+ss.setdefault("pmode", "plan")
 index = get_index()
 
 
@@ -293,11 +299,13 @@ def open_check(cid: str) -> bool:
 def restore(user: str, keep_lang: bool = False) -> None:
     state = store.load_state(user)
     lang = ss.lang
-    for k in ("lang", "provider", "chat", "questions"):
+    for k in ("lang", "chat", "questions"):
         if state.get(k) is not None:
             ss[k] = state[k]
     if state.get("view") in VIEWS:
         ss.view = state["view"]
+    if state.get("pmode") in ("plan", "3d"):
+        ss.pmode = state["pmode"]
     if state.get("building") in BUILDINGS:
         ss.building = state["building"]
     if isinstance(state.get("klass"), int) and 0 <= state["klass"] < 4:
@@ -318,7 +326,7 @@ def persist() -> None:
     """Writes the screen state when it changed: a reload comes back to the same place."""
     if not ss.user:
         return
-    state = {"lang": ss.lang, "provider": ss.get("provider"), "view": ss.view, "cid": ss.get("cid"),
+    state = {"lang": ss.lang, "pmode": ss.pmode, "view": ss.view, "cid": ss.get("cid"),
              "building": ss.building, "klass": ss.klass, "chat": ss.chat[-40:], "questions": ss.questions[-100:]}
     key = json.dumps(state, ensure_ascii=False, sort_keys=True, default=str)
     if key != ss.get("_saved"):
@@ -371,9 +379,8 @@ if users and not ss.user:
 
 L = ss.lang
 gemini_key = str(secret("GEMINI_API_KEY", "") or "").strip().strip("\"'").strip()  # a pasted key may carry spaces or quotes
-xai_key = str(secret("XAI_API_KEY", "") or "").strip().strip("\"'").strip()
 
-if not (gemini_key or xai_key):
+if not gemini_key:
     st.error(t(L, "no_key"))
     st.stop()
 if index is None:
@@ -386,20 +393,13 @@ if gemini_key:
         providers["Gemini"] = get_llm(gemini_key, secret("CHAT_MODEL"), secret("EMBED_MODEL") or index.meta.get("embed_model"))
     except Exception as e:  # bad key, no network
         errors.append(f"Gemini: {e.__class__.__name__}")
-if xai_key:
-    try:
-        providers["Grok"] = get_grok(xai_key, secret("GROK_MODEL"))
-    except Exception as e:
-        errors.append(f"Grok: {e.__class__.__name__}")
 if not providers:
     st.error(f"{t(L, 'ai_error')} ({'; '.join(errors)})")
     st.stop()
 
-names = list(providers)
-if ss.get("provider") not in names:
-    ss.provider = secret("DEFAULT_AI") if secret("DEFAULT_AI") in names else names[0]
-llm = AI(providers, [ss.provider] + [n for n in names if n != ss.provider], embedder=providers.get("Gemini"))
-chosen = providers[ss.provider]
+ss.provider = "Gemini"
+llm = AI(providers, ["Gemini"], embedder=providers["Gemini"])
+chosen = providers["Gemini"]
 
 
 # ---- header and navigation ---------------------------------------------------------------
@@ -407,10 +407,6 @@ chosen = providers[ss.provider]
 def _on_lang():
     if ss.get("f_lang"):
         ss.lang = ss.f_lang
-
-
-def _on_provider():
-    ss.provider = ss.f_provider
 
 
 def _on_nav():
@@ -438,12 +434,7 @@ with top_r:
     c_lang.segmented_control(t(L, "lang"), ["kk", "ru"], format_func=lambda x: {"kk": "ҚАЗ", "ru": "РУС"}[x], key="f_lang",
                              on_change=_on_lang, required=True, label_visibility="collapsed")
     with c_set.popover("⚙ " + t(L, "settings"), use_container_width=True):
-        if len(names) > 1:
-            ss.f_provider = ss.provider
-            st.radio(t(L, "ai"), names, key="f_provider", on_change=_on_provider, horizontal=True, help=t(L, "ai_spare"))
-        st.caption(f"{t(L, 'model')}: {ss.provider} · {chosen.chat_model} · {llm.embed_model}")
-        if "Gemini" not in providers:
-            st.caption(t(L, "bm25_only"))
+        st.caption(f"{t(L, 'model')}: Gemini · {chosen.chat_model} · {llm.embed_model}")
         for err in errors:
             st.caption(f"⚠ {err}")
         if users:
@@ -468,8 +459,28 @@ def num(v) -> str:
     return f"{v:g}".replace(".", ",") if isinstance(v, (int, float)) else "—"
 
 
+def score_of(c: dict | None) -> int | None:
+    """Compliance index 0–100: met = 1, needs checking = ½, failed = 0; clauses not found do not count."""
+    c = c or {}
+    n = c.get("fail", 0) + c.get("warn", 0) + c.get("ok", 0)
+    return round(100 * (c.get("ok", 0) + 0.5 * c.get("warn", 0)) / n) if n else None
+
+
+def score_tile(before: dict, after: dict | None = None) -> str:
+    s0, s1 = score_of(before), score_of(after) if after else None
+    sc = s1 if s1 is not None else s0
+    if sc is None:
+        return ""
+    grade, color = next((g, c) for lim, g, c in ((90, "grade_a", "var(--qn-ok)"), (70, "grade_b", "var(--qn-brass)"),
+                                                  (50, "grade_c", "var(--qn-warn)"), (-1, "grade_d", "var(--qn-fail)")) if sc >= lim)
+    shown = f"{s0} → {s1}" if s1 is not None else f"{sc} / 100"
+    return (f"<div class='qn-kpi qn-score' style='--p:{sc};--rc:{color}'><div class='ring'><span>{sc}</span></div>"
+            f"<div><label>{html.escape(t(L, 'score'))}</label><b class='g'>{html.escape(t(L, grade))}</b>"
+            f"<label>{shown}</label></div></div>")
+
+
 def kpis(before: dict, after: dict | None = None) -> str:
-    tiles = []
+    tiles = [score_tile(before, after)]
     for k in ORDER:
         if after is None:
             val = f"{before.get(k, 0)}"
@@ -477,6 +488,103 @@ def kpis(before: dict, after: dict | None = None) -> str:
             val = f"<small>{before.get(k, 0)} → </small><i>{after.get(k, 0)}</i>"
         tiles.append(f"<div class='qn-kpi qn-k-{k}'><b>{val}</b><label>{html.escape(STATUS[L][k])}</label></div>")
     return f"<div class='qn-kpis'>{''.join(tiles)}</div>"
+
+
+def img_size(png: bytes) -> tuple[int, int]:
+    return Image.open(io.BytesIO(png)).size
+
+
+def worst_by_element(findings: list[dict]) -> dict:
+    out = {}
+    for f in findings or []:
+        i = f.get("element_id")
+        if i is not None and ORDER.get(f["status"], 9) < ORDER.get(out.get(i), 9):
+            out[i] = f["status"]
+    return out
+
+
+def topics_by_element(findings: list[dict]) -> dict:
+    out: dict[int, list[str]] = {}
+    for f in sorted(findings or [], key=lambda f: ORDER.get(f["status"], 9)):
+        i = f.get("element_id")
+        if i is not None and len(out.setdefault(i, [])) < 3:
+            out[i].append(f"{f['topic']}: {f['measured']} / {f['required']}"[:110])
+    return out
+
+
+def plan3d_src(rec: dict, imgs: dict) -> str:
+    """The checked plan as a 3D model (static/plan3d.html); the rooms and their status travel in the URL hash."""
+    w, h = img_size(imgs["plan"])
+    reading = PlanReading.model_validate(rec["reading"])
+    s1, tp1 = worst_by_element(rec["findings"]), topics_by_element(rec["findings"])
+    imp = Improvement.model_validate(rec["improvement"]) if rec.get("improvement") else None
+    s2, tp2 = worst_by_element(rec.get("improved_findings")), topics_by_element(rec.get("improved_findings"))
+    changes = {c.element_id: c for c in (imp.changes if imp else [])}
+    rooms = []
+    for e in reading.elements:
+        b = e.box_2d
+        if len(b) != 4 or b[2] - b[0] < 8 or b[3] - b[1] < 8:
+            continue
+        r = {"i": e.id, "n": e.name, "a": e.area_m2, "b": b, "s": s1.get(e.id, "none"), "tp": tp1.get(e.id, [])}
+        if imp:
+            r.update(s2=s2.get(e.id, r["s"]), tp2=tp2.get(e.id, r["tp"]))
+            c = changes.get(e.id)
+            if c:
+                r["b2"] = scaled_box(e, c, w, h)
+                r["a2"] = c.new_area_m2 or (round(c.new_width_m * c.new_length_m, 1) if c.new_width_m and c.new_length_m else e.area_m2)
+        rooms.append(r)
+    texts = {**STATUS[L], "none": t(L, "p3d_none"), "before": t(L, "was"), "after": t(L, "now"),
+             "hint": t(L, "p3d_hint"), "empty": t(L, "p3d_empty")}
+    data = json.dumps({"aspect": round(w / h, 3), "t": texts, "rooms": rooms}, ensure_ascii=False, separators=(",", ":"))
+    return "app/static/plan3d.html#" + quote(data, safe="")
+
+
+def jpeg_b64(png: bytes, max_w: int = 1500) -> str:
+    im = Image.open(io.BytesIO(png)).convert("RGB")
+    if im.width > max_w:
+        im = im.resize((max_w, round(im.height * max_w / im.width)), Image.LANCZOS)
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=85)
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def compare(before_png: bytes, after_png: bytes, height: int = 520) -> None:
+    """A before / after slider: drag the line across the plan."""
+    a, b = jpeg_b64(before_png), jpeg_b64(after_png)
+    st_html(f"""<style>
+html,body{{margin:0;height:100%;background:transparent;font-family:Manrope,system-ui,sans-serif}}
+.cmp{{position:relative;height:100%;border-radius:14px;overflow:hidden;user-select:none;touch-action:none;cursor:ew-resize;background:#fff;outline:none}}
+.cmp img{{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}}
+.cmp .top{{clip-path:inset(0 0 0 var(--x))}}
+.line{{position:absolute;top:0;bottom:0;left:var(--x);width:2px;margin-left:-1px;background:#D9A45B;box-shadow:0 0 0 1px rgba(25,18,7,.25)}}
+.knob{{position:absolute;top:50%;left:var(--x);width:42px;height:42px;margin:-21px 0 0 -21px;border-radius:50%;background:#D9A45B;color:#191207;
+  display:grid;place-items:center;font-weight:800;font-size:15px;box-shadow:0 10px 24px -8px rgba(0,0,0,.55);transition:transform .15s}}
+.cmp:active .knob,.cmp:focus-visible .knob{{transform:scale(1.08)}}
+.tag{{position:absolute;top:10px;padding:5px 11px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+  background:rgba(16,14,12,.84);color:#F2EEE8}}
+.tag.l{{left:10px}}.tag.r{{right:10px;color:#E4B26C}}
+</style>
+<div class="cmp" id="c" style="--x:50%" role="slider" tabindex="0" aria-label="{html.escape(t(L, 'cmp_hint'))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+  <img src="data:image/jpeg;base64,{a}" alt="">
+  <img class="top" src="data:image/jpeg;base64,{b}" alt="">
+  <div class="line"></div><div class="knob">⟷</div>
+  <span class="tag l">{html.escape(t(L, 'was'))}</span><span class="tag r">{html.escape(t(L, 'now'))}</span>
+</div>
+<script>
+const c = document.getElementById("c");
+let p = 50, on = false, touched = false;
+function put(v) {{ p = Math.min(100, Math.max(0, v)); c.style.setProperty("--x", p + "%"); c.setAttribute("aria-valuenow", Math.round(p)); }}
+function at(x) {{ const r = c.getBoundingClientRect(); put((x - r.left) / r.width * 100); }}
+c.addEventListener("pointerdown", e => {{ on = touched = true; c.setPointerCapture(e.pointerId); at(e.clientX); }});
+c.addEventListener("pointermove", e => {{ if (on) at(e.clientX); }});
+c.addEventListener("pointerup", () => on = false);
+c.addEventListener("keydown", e => {{ if (e.key === "ArrowLeft") put(p - 4); if (e.key === "ArrowRight") put(p + 4); touched = true; }});
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {{   // a short hint of the gesture once
+  const t0 = performance.now();
+  (function go(now) {{ if (touched) return; const k = Math.min(1, (now - t0) / 1600);
+    put(50 + 28 * Math.sin(k * Math.PI) * (1 - k * 0.3)); if (k < 1) requestAnimationFrame(go); else put(50); }})(t0);
+}}
+</script>""", height=height)
 
 
 def section(title: str, kicker: str = "") -> None:
@@ -561,7 +669,8 @@ def show_improvement(rec: dict) -> None:
     a, b = st.columns([7, 5], gap="large")
     with a:
         if ss.imgs.get("improved"):
-            st.image(ss.imgs["improved"], use_container_width=True)
+            compare(ss.imgs.get("marked") or ss.imgs["plan"], ss.imgs["improved"], height=500)
+            st.caption("⟷ " + t(L, "cmp_hint"))
             st.download_button(t(L, "improved_dl"), ss.imgs["improved"], file_name="QurylysNorm_improved.png",
                                mime="image/png", use_container_width=True)
     with b:
@@ -630,7 +739,14 @@ if ss.view == "check":
                         unsafe_allow_html=True)
     else:
         with right:
-            st.image(ss.imgs.get("marked") or ss.imgs["plan"], use_container_width=True)
+            ss.f_pmode = ss.pmode
+            st.segmented_control("plan_mode", ["plan", "3d"], key="f_pmode", required=True, label_visibility="collapsed",
+                                 format_func=lambda m: "◰  " + t(L, "view_plan") if m == "plan" else "⬢  " + t(L, "view_3d"),
+                                 on_change=lambda: ss.update(pmode=ss.f_pmode))
+            if ss.pmode == "3d":
+                st_iframe(plan3d_src(rec, ss.imgs), height=480, scrolling=False)
+            else:
+                st.image(ss.imgs.get("marked") or ss.imgs["plan"], use_container_width=True)
             st.markdown(kpis(rec["counts"]), unsafe_allow_html=True)
         with left:
             st.markdown(f"<p class='qn-meta'>{t(L, 'plan_tab')}: <b>{html.escape(rec.get('file_name') or '')}</b> · "
@@ -722,6 +838,9 @@ if ss.view == "history":
                 c_img.image(thumb, use_container_width=True)
             cnt = r.get("counts") or {}
             badges = "".join(badge(k, cnt[k]) for k in ORDER if cnt.get(k))
+            sc0, sc1 = score_of(cnt), score_of(r.get("improved_counts"))
+            if sc0 is not None:
+                badges = f"<span class='qn-tag'>◎ {t(L, 'score')}: {sc0}{f' → {sc1}' if sc1 is not None else ''}/100</span>" + badges
             imp = ""
             if r.get("improved_counts"):
                 ic = r["improved_counts"]

@@ -75,6 +75,30 @@ def _font(size: int):
     return ImageFont.load_default()
 
 
+def scale_factors(e, c: Change, bw: float, bh: float) -> tuple[float, float]:
+    """How much the room's box on the image grows along x and y; bw, bh: its size in pixels.
+    With widths and lengths: each side by its own ratio (the shorter side on the image is the width);
+    with areas only: both sides by the square root of the area ratio."""
+    old = (e.width_m or 0, e.length_m or 0)
+    new = (c.new_width_m or old[0], c.new_length_m or old[1])
+    kx = ky = 1.0
+    if all(old) and all(new):
+        short_x = bw <= bh
+        kx = (new[0] / old[0]) if short_x else (new[1] / old[1])
+        ky = (new[1] / old[1]) if short_x else (new[0] / old[0])
+    elif c.new_area_m2 and e.area_m2:
+        kx = ky = (c.new_area_m2 / e.area_m2) ** 0.5
+    return min(1.8, max(0.5, kx)), min(1.8, max(0.5, ky))
+
+
+def scaled_box(e, c: Change, img_w: int, img_h: int) -> list[int]:
+    """The room's box_2d (0..1000) after the change, grown around its centre."""
+    y0, x0, y1, x1 = e.box_2d
+    kx, ky = scale_factors(e, c, (x1 - x0) * img_w, (y1 - y0) * img_h)
+    cx, cy, hw, hh = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) * kx / 2, (y1 - y0) * ky / 2
+    return [round(max(0, cy - hh)), round(max(0, cx - hw)), round(min(1000, cy + hh)), round(min(1000, cx + hw))]
+
+
 def draw(png: bytes, reading: PlanReading, imp: Improvement) -> bytes:
     """The proposal on the plan: the changed rooms get a dashed brass outline grown or shrunk to the new size and a label old → new."""
     img = Image.open(io.BytesIO(png)).convert("RGB")
@@ -93,11 +117,7 @@ def draw(png: bytes, reading: PlanReading, imp: Improvement) -> bytes:
         # the plan's longer side on the image matches the room's length
         old = (e.width_m or 0, e.length_m or 0)
         new = (c.new_width_m or old[0], c.new_length_m or old[1])
-        kx = ky = 1.0
-        if all(old) and all(new):
-            short_x = bw <= bh
-            kx = (new[0] / old[0]) if short_x else (new[1] / old[1])
-            ky = (new[1] / old[1]) if short_x else (new[0] / old[0])
+        kx, ky = scale_factors(e, c, bw, bh)
         cx, cy = (x0 * W + x1 * W) / 2, (y0 * H + y1 * H) / 2
         nb = (cx - bw * kx / 2, cy - bh * ky / 2, cx + bw * kx / 2, cy + bh * ky / 2)
         d.rectangle(nb, fill=brass + (40,))

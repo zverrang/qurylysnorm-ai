@@ -1,7 +1,6 @@
-"""Several AI providers behind one face: the chosen one answers, the others are spares.
+"""One face for the AI: json(), stream() and query vectors, with a note of why a provider was skipped.
 
-Each provider has json() and stream(); vectors for the search come from Gemini only
-(xAI has no embeddings), and when Gemini is absent or out of quota the search falls back to BM25.
+It takes a list of providers (today only Gemini); when the embedding quota is out the search falls back to BM25.
 """
 from __future__ import annotations
 
@@ -21,7 +20,7 @@ def _detail(e: Exception) -> str:
 
 class AI:
     def __init__(self, providers: dict, order: list[str], embedder=None):
-        """providers: {"Gemini": LLM, "Grok": GrokLLM}; order: names, the chosen one first; embedder: a Gemini LLM or None."""
+        """providers: {"Gemini": LLM}; order: names, the chosen one first; embedder: a Gemini LLM or None."""
         self.providers = providers
         self.order = [n for n in order if n in providers]
         self.embedder = embedder
