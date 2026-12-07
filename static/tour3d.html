@@ -170,6 +170,7 @@ renderer.toneMappingExposure = 1.12;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
+if (new URLSearchParams(location.search).get("noshadow") === "1") renderer.shadowMap.enabled = false;
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 
 const scene = new THREE.Scene();
@@ -280,17 +281,41 @@ const rugTex = tex(256, (g, s) => {
   }
 });
 
-function artTex(a, b, c) {
-  return tex(256, (g, s) => {
-    g.fillStyle = a; g.fillRect(0, 0, s, s);
-    g.fillStyle = b; g.beginPath(); g.arc(s * 0.36, s * 0.62, s * 0.30, 0, 7); g.fill();
-    g.fillStyle = c; g.fillRect(s * 0.46, s * 0.16, s * 0.36, s * 0.56);
-    g.fillStyle = "rgba(255,255,255,.14)"; g.fillRect(0, s * 0.8, s, s * 0.05);
+/* wall art: a printed poster — warm paper, a soft sun, a horizon band and paper grain.
+   No hard overlapping shapes (they read as a rendering glitch up close). */
+function artTex(paper, sunCol, bandCol) {
+  return tex(512, (g, s) => {
+    const bg = g.createLinearGradient(0, 0, 0, s);
+    bg.addColorStop(0, paper);
+    bg.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = paper; g.fillRect(0, 0, s, s);
+    g.fillStyle = bg; g.fillRect(0, 0, s, s);
+
+    const cx = s * 0.42, cy = s * 0.57, r = s * 0.33;
+    const sun = g.createRadialGradient(cx, cy, r * 0.05, cx, cy, r);
+    sun.addColorStop(0, sunCol);
+    sun.addColorStop(0.80, sunCol);
+    sun.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = sun;
+    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+
+    g.fillStyle = bandCol;
+    g.fillRect(0, s * 0.78, s, s * 0.10);
+
+    g.strokeStyle = "rgba(0,0,0,.16)";
+    g.lineWidth = s * 0.010;
+    g.strokeRect(s * 0.06, s * 0.06, s * 0.88, s * 0.88);
+
+    for (let i = 0; i < 2200; i++) {
+      const v = Math.random();
+      g.fillStyle = v > .5 ? "rgba(0,0,0,.035)" : "rgba(255,255,255,.045)";
+      g.fillRect(Math.random() * s, Math.random() * s, 1.4, 1.4);
+    }
   });
 }
-const artA = artTex("#6d5741", "#b98a4d", "#2f2a24");
-const artB = artTex("#3f4a4a", "#a89574", "#1e1c19");
-const artC = artTex("#4a3b34", "#c0a173", "#29231e");
+const artA = artTex("#6d5741", "#d8b273", "rgba(47,42,36,.55)");
+const artB = artTex("#3f4a4a", "#c2ae86", "rgba(30,28,25,.55)");
+const artC = artTex("#4a3b34", "#dcb87e", "rgba(41,35,30,.55)");
 
 /* -------------------------------------------------------------- materials */
 const M = {
@@ -316,9 +341,9 @@ const M = {
   soil: new THREE.MeshStandardMaterial({ color: 0x241a12, roughness: 1 }),
   stone: new THREE.MeshStandardMaterial({ color: 0x2c2a26, roughness: .32, metalness: .16 }),
   rug: new THREE.MeshStandardMaterial({ map: rugTex, roughness: 1 }),
-  artA: new THREE.MeshBasicMaterial({ map: artA }),
-  artB: new THREE.MeshBasicMaterial({ map: artB }),
-  artC: new THREE.MeshBasicMaterial({ map: artC }),
+  artA: new THREE.MeshBasicMaterial({ map: artA, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+  artB: new THREE.MeshBasicMaterial({ map: artB, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+  artC: new THREE.MeshBasicMaterial({ map: artC, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
   mirror: new THREE.MeshStandardMaterial({ color: 0x9fb4c2, roughness: .08, metalness: .85 }),
   glow: new THREE.MeshBasicMaterial({ color: 0xffe0b4 }),
   artFrame: new THREE.MeshStandardMaterial({ color: 0x4a3524, roughness: .62 }),
@@ -720,13 +745,20 @@ plant(9.95, 0.5, 0.9);
 plant(6.05, 4.15, 1.0);
 plant(3.6, 5.55, 0.85);
 
-/* art on walls */
+/* art on walls: four frame strips around the print — no solid plate behind the poster */
 function art(mat, x, y, z, w, h, axis = "x") {
+  const t = 0.045, d = 0.035;
   if (axis === "x") {
-    box(w + 0.06, h + 0.06, 0.035, x, y, z, M.artFrame);
+    box(w + 2 * t, t, d, x, y + h / 2 + t / 2, z, M.artFrame);
+    box(w + 2 * t, t, d, x, y - h / 2 - t / 2, z, M.artFrame);
+    box(t, h, d, x - w / 2 - t / 2, y, z, M.artFrame);
+    box(t, h, d, x + w / 2 + t / 2, y, z, M.artFrame);
     flat(w, h, x, y, z + 0.021, mat, root, 0, 0);
   } else {
-    box(0.035, h + 0.06, w + 0.06, x, y, z, M.artFrame);
+    box(d, t, w + 2 * t, x, y + h / 2 + t / 2, z, M.artFrame);
+    box(d, t, w + 2 * t, x, y - h / 2 - t / 2, z, M.artFrame);
+    box(d, h, t, x, y, z - w / 2 - t / 2, M.artFrame);
+    box(d, h, t, x, y, z + w / 2 + t / 2, M.artFrame);
     flat(w, h, x + 0.021, y, z, mat, root, 0, Math.PI / 2);
   }
 }
@@ -985,8 +1017,8 @@ key.shadow.camera.top = 9;
 key.shadow.camera.bottom = -9;
 key.shadow.camera.near = 2;
 key.shadow.camera.far = 42;
-key.shadow.bias = -0.0004;
-key.shadow.normalBias = 0.02;
+key.shadow.bias = -0.0009;
+key.shadow.normalBias = 0.05;
 scene.add(key, key.target);
 
 const rim = new THREE.DirectionalLight(0xa9c4da, 0.85);
@@ -1426,8 +1458,28 @@ if (MODE === "rooms" && !reduce) {
       const fresh = !!BOOT && BOOT !== seenBoot;
       if (fresh) { try { sessionStorage.setItem("qnLiveBoot", BOOT); } catch (e) {} }
       const fromRoom = (FROM && ROOMS[FROM]) ? FROM : (ROOMS[lastRoom] ? lastRoom : null);
+      if (POSE === "art") {
+        room = null;
+        camEye.set(7.9, 1.62, 1.30);
+        camLook.set(7.9, 1.56, 0.09);
+        camera.position.copy(camEye);
+        camera.lookAt(camLook);
+        document.body.classList.add("fromload", "no-hud");
+        requestAnimationFrame(() => document.body.classList.add("ready"));
+        return;
+      }
+      if (POSE === "art2") {
+        room = null;
+        camEye.set(6.35, 2.18, 2.60);
+        camLook.set(7.9, 1.50, 0.09);
+        camera.position.copy(camEye);
+        camera.lookAt(camLook);
+        document.body.classList.add("fromload", "no-hud");
+        requestAnimationFrame(() => document.body.classList.add("ready"));
+        return;
+      }
       if (POSE === "entry") {
-        room = start;
+        room = null;
         camEye.set(4.8, EYE, 1.10);
         camLook.set(4.8, 1.32, 4.4);
         camera.position.copy(camEye);
@@ -1567,7 +1619,23 @@ addEventListener("resize", resize);
 /* debug hook for automated QA */
 window.__qnLive = {
   get boots() { return boots; },
+  artUrl: () => artC.image.toDataURL("image/png"),
   get fov() { return +camera.fov.toFixed(2); },
+  pick: (nx, ny) => {
+    const rc = new THREE.Raycaster();
+    rc.params.Line = { threshold: 0 };
+    rc.setFromCamera({ x: nx, y: ny }, camera);
+    return rc.intersectObjects(scene.children, true)
+      .filter(h => h.object.type === "Mesh")
+      .slice(0, 5).map(h => ({
+        d: +h.distance.toFixed(2),
+        mat: h.object.material ? h.object.material.type : null,
+        map: !!(h.object.material && h.object.material.map),
+        col: h.object.material && h.object.material.color ? h.object.material.color.getHexString() : null,
+        geo: h.object.geometry ? h.object.geometry.type : null,
+        op: h.object.material ? h.object.material.opacity : null,
+      }));
+  },
   get walk() { return walk ? { to: walk.to, t: +walk.t.toFixed(2), dur: +walk.dur.toFixed(2), intro: !!walk.intro } : null; },
   get room() { return room; },
   get visible() { return visible; },
