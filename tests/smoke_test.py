@@ -37,4 +37,20 @@ docx = build_docx("kk", {"file": "sample_plan.png", "building_label": "Пәте�
                   reading, v, marked)
 assert docx[:2] == b"PK"
 (ROOT / "tests" / "out_report.docx").write_bytes(docx)
+from qn import store  # noqa: E402
+from qn.improve import Change, Improvement, apply, draw  # noqa: E402
+imp = Improvement(summary="x", tradeoffs=[], changes=[Change(element_id=1, element="bedroom", action="move wall", new_width_m=2.9,
+                                                                  new_length_m=3.5, new_area_m2=10.2, fixes="4.4.4.10")])
+better = apply(reading, imp)
+assert better.elements[0].area_m2 == 10.2 and better.elements[0].source == "written"
+assert draw(png, reading, imp)[:4] == b"\x89PNG"
+store.ROOT = ROOT / "tests" / "out_store"
+tok = store.new_session("tester")
+assert store.user_for(tok) == "tester" and store.user_for("nope") is None
+cid = store.new_id()
+store.save_check("tester", cid, {"id": cid, "ts": 1, "counts": {"fail": 1}}, {"plan": png})
+assert store.load_check("tester", cid)["images"]["plan"] == png and store.list_checks("tester")[0]["id"] == cid
+store.delete_check("tester", cid)
+store.drop_session(tok)
+assert store.user_for(tok) is None and not store.list_checks("tester")
 print("smoke test: OK")
