@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html>
 <head>
 <meta charset="utf-8">
@@ -357,8 +357,8 @@ if (HAS_DOORS) {
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     const horiz = d.a === "h" || ww >= dd;
     const h = HWALL * 0.72;
-    if (horiz) slab(Math.max(0.35, ww), h, 0.055, doorMat, cx, h / 2, cz, doorGroup);
-    else slab(0.055, h, Math.max(0.35, dd), doorMat, cx, h / 2, cz, doorGroup);
+    if (horiz) slab(Math.max(0.35, ww), h, 0.09, doorMat, cx, h / 2, cz, doorGroup);
+    else slab(0.09, h, Math.max(0.35, dd), doorMat, cx, h / 2, cz, doorGroup);
     slab(horiz ? Math.max(0.35, ww) : 0.07, 0.014, horiz ? 0.07 : Math.max(0.35, dd), frameMat, cx, 0.02, cz, doorGroup);
   }
 }
