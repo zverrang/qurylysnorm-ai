@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html>
 <head>
 <meta charset="utf-8">
@@ -145,6 +145,156 @@ function slab(w, h, d, mat, x, y, z, parent) {
   return m;
 }
 
+/* ---------- detailed furniture and decor ---------- */
+const fMat = {
+  wood: new THREE.MeshStandardMaterial({ color: "#8a6a45", roughness: .62 }),
+  woodDark: new THREE.MeshStandardMaterial({ color: "#54402b", roughness: .68 }),
+  oak: new THREE.MeshStandardMaterial({ color: "#ab8557", roughness: .58 }),
+  fabric: new THREE.MeshStandardMaterial({ color: "#5f7180", roughness: .95 }),
+  fabric2: new THREE.MeshStandardMaterial({ color: "#8b7a63", roughness: .95 }),
+  linen: new THREE.MeshStandardMaterial({ color: "#e9e0d1", roughness: .9 }),
+  duvet: new THREE.MeshStandardMaterial({ color: "#c9bba6", roughness: .95 }),
+  white: new THREE.MeshStandardMaterial({ color: "#ece7dd", roughness: .3 }),
+  metal: new THREE.MeshStandardMaterial({ color: "#b9b3a8", roughness: .3, metalness: .65 }),
+  brass: new THREE.MeshStandardMaterial({ color: "#c9a061", roughness: .32, metalness: .7 }),
+  dark: new THREE.MeshStandardMaterial({ color: "#2a2622", roughness: .55 }),
+  screen: new THREE.MeshStandardMaterial({ color: "#10161b", roughness: .22, metalness: .45 }),
+  green: new THREE.MeshStandardMaterial({ color: "#4d6b46", roughness: .9 }),
+  pot: new THREE.MeshStandardMaterial({ color: "#7b5442", roughness: .85 }),
+  rug: new THREE.MeshStandardMaterial({ color: "#57483a", roughness: 1 }),
+  glow: new THREE.MeshStandardMaterial({ color: "#ffe8c4", emissive: "#ffcf8a", emissiveIntensity: .85, roughness: .5 }),
+  water: new THREE.MeshStandardMaterial({ color: "#bfe2ee", roughness: .12, metalness: .15, transparent: true, opacity: .72 }),
+};
+const cylGeo = new THREE.CylinderGeometry(1, 1, 1, 14);
+
+function cylPart(g, radius, height, mat, x, y, z, cast = true) {
+  const m = new THREE.Mesh(cylGeo, mat);
+  m.scale.set(radius, height, radius);
+  m.position.set(x, y, z);
+  m.castShadow = cast; m.receiveShadow = true;
+  g.add(m);
+  return m;
+}
+
+/* one furnished room: a few recognisable pieces plus decor, all relative to the room centre */
+function furnish(room, g, w, d) {
+  const nm = String(room.r.n || "").toLowerCase();
+
+  const part = (pw, ph, pd, mat, x, y, z, cast = true) => slab(pw, ph, pd, mat, x, y, z, g);
+  const rug = (rw = w * 0.52, rd = d * 0.4, z = d * 0.04) => part(rw, 0.014, rd, fMat.rug, 0, 0.008, z, false);
+  const plant = (x, z, s = 1) => {
+    cylPart(g, 0.09 * s, 0.16 * s, fMat.pot, x, 0.08 * s, z);
+    for (let i = 0; i < 3; i++) {
+      const leaf = part(0.2 * s, 0.04 * s, 0.16 * s, fMat.green, x + (i - 1) * 0.05 * s, (0.2 + i * 0.07) * s, z, false);
+      leaf.rotation.y = i * 0.7;
+    }
+  };
+  const art = (x, z, rw, rh) => {   // a picture on the wall behind the room
+    part(rw, rh, 0.02, fMat.woodDark, x, 0.62, z, false);
+    part(rw * 0.86, rh * 0.82, 0.01, fMat.linen, x, 0.62, z + 0.012, false);
+  };
+
+  if (/спаль|жатын|bed/.test(nm)) {
+    const bw = Math.min(w * 0.5, w - 0.5), bl = Math.min(d * 0.46, d - 0.5), bz = d * 0.05;
+    part(bw + 0.08, 0.12, bl + 0.08, fMat.woodDark, 0, 0.06, bz);           // frame
+    part(bw, 0.16, bl, fMat.linen, 0, 0.2, bz);                              // mattress
+    part(bw * 0.92, 0.08, bl * 0.58, fMat.duvet, 0, 0.31, bz + bl * 0.14);   // duvet
+    for (const sx of [-1, 1]) part(bw * 0.3, 0.1, 0.2, fMat.white, sx * bw * 0.22, 0.34, bz - bl * 0.36, false);
+    part(bw + 0.1, 0.52, 0.06, fMat.wood, 0, 0.26, bz - bl / 2 - 0.03);      // headboard
+    for (const sx of [-1, 1]) {                                              // nightstands + lamps
+      const nx = sx * (bw / 2 + 0.22), nz = bz - bl * 0.34;
+      part(0.3, 0.28, 0.28, fMat.wood, nx, 0.14, nz);
+      part(0.2, 0.02, 0.02, fMat.brass, nx, 0.16, nz + 0.15, false);
+      cylPart(g, 0.02, 0.22, fMat.metal, nx, 0.39, nz, false);
+      cylPart(g, 0.08, 0.12, fMat.glow, nx, 0.5, nz, false);
+    }
+    part(w * 0.34, 0.62, 0.04, fMat.wood, -w * 0.3, 0.31, d / 2 - 0.05);     // wardrobe
+    part(w * 0.34, 0.62, 0.02, fMat.woodDark, -w * 0.3, 0.31, d / 2 - 0.03, false);
+    rug(w * 0.6, d * 0.34, d * 0.28);
+    plant(w * 0.32, -d * 0.3, 1.1);
+    art(0, -d / 2 + 0.03, w * 0.3, 0.22);
+  } else if (/қонақ|гостин|living|зал/.test(nm)) {
+    const sw = Math.min(w * 0.6, w - 0.5), sd = Math.min(d * 0.26, d - 0.5), sz = d * 0.24;
+    part(sw, 0.12, sd, fMat.fabric, 0, 0.16, sz);                            // sofa base
+    part(sw, 0.24, 0.08, fMat.fabric, 0, 0.32, sz + sd / 2 - 0.04);          // back
+    for (const sx of [-1, 1]) part(0.08, 0.24, sd, fMat.fabric, sx * (sw / 2 - 0.04), 0.3, sz);
+    for (const [i, sx] of [-1, 1].entries()) {                               // cushions
+      part(sw * 0.4, 0.08, sd * 0.8, fMat.fabric2, sx * sw * 0.22, 0.26, sz - 0.02, false);
+    }
+    for (const sx of [-1, 0, 1]) for (const sz2 of [-1, 1]) cylPart(g, 0.025, 0.1, fMat.metal, sx * sw * 0.35, 0.05, sz + sz2 * sd * 0.3, false);
+    const tx = 0, tz = sz - sd * 1.5;                                        // coffee table
+    part(w * 0.3, 0.05, d * 0.2, fMat.oak, tx, 0.3, tz);
+    for (const sx of [-1, 1]) for (const sz2 of [-1, 1]) cylPart(g, 0.02, 0.28, fMat.metal, tx + sx * w * 0.12, 0.15, tz + sz2 * d * 0.07, false);
+    part(0.16, 0.05, 0.12, fMat.white, tx + 0.1, 0.35, tz, false);
+    // tv unit + panel
+    part(w * 0.36, 0.3, 0.28, fMat.woodDark, w * 0.3, 0.16, -d * 0.34);
+    part(w * 0.34, 0.36, 0.02, fMat.screen, w * 0.3, 0.52, -d * 0.34 + 0.02);
+    part(0.1, 0.06, 0.06, fMat.dark, w * 0.3, 0.35, -d * 0.34 + 0.05, false);
+    rug(w * 0.54, d * 0.34, d * 0.02);
+    cylPart(g, 0.02, 1.6, fMat.metal, -w * 0.4, 0.8, d * 0.32, false);       // floor lamp
+    cylPart(g, 0.12, 0.18, fMat.glow, -w * 0.4, 1.66, d * 0.32, false);
+    plant(w * 0.4, -d * 0.28, 1.2);
+  } else if (/каб|study|жұмыс|офис/.test(nm)) {
+    const dw = Math.min(w * 0.5, w - 0.6), dz = -d * 0.16;
+    part(dw, 0.05, d * 0.2, fMat.oak, 0, 0.36, dz);                          // desktop
+    for (const sx of [-1, 1]) part(0.05, 0.34, d * 0.18, fMat.metal, sx * dw * 0.46, 0.17, dz, false);
+    part(dw * 0.4, 0.12, d * 0.16, fMat.woodDark, 0, 0.28, dz + d * 0.02, false); // drawer unit
+    part(0.34, 0.2, 0.03, fMat.screen, 0, 0.5, dz - d * 0.04);               // monitor
+    part(0.06, 0.08, 0.06, fMat.dark, 0, 0.42, dz - d * 0.04, false);
+    // chair
+    part(w * 0.16, 0.05, d * 0.14, fMat.fabric2, 0, 0.42, dz + d * 0.17);
+    part(w * 0.16, 0.3, 0.04, fMat.fabric2, 0, 0.58, dz + d * 0.24, false);
+    for (const sx of [-1, 1]) for (const sz2 of [-1, 1]) cylPart(g, 0.018, 0.4, fMat.metal, sx * w * 0.06, 0.2, dz + d * 0.17 + sz2 * d * 0.05, false);
+    // shelving with books
+    const sx0 = w * 0.34;
+    part(0.06, 0.9, d * 0.5, fMat.wood, sx0, 0.45, -d * 0.05);
+    for (let i = 0; i < 3; i++) part(0.22, 0.02, d * 0.46, fMat.oak, sx0, 0.28 + i * 0.26, -d * 0.05, false);
+    for (let i = 0; i < 8; i++) {
+      const bh = 0.14 + (i % 3) * 0.03;
+      part(0.06, bh, 0.03, i % 2 ? fMat.fabric : fMat.woodDark, sx0, 0.3 + i * 0.0 + 0.07, -d * 0.05 - d * 0.18 + i * 0.05, false);
+    }
+    rug(w * 0.4, d * 0.3, d * 0.1);
+    plant(-w * 0.36, d * 0.3, 0.9);
+  } else if (/ас|кух|kitchen/.test(nm)) {
+    const cz = -d * 0.36, cw = w * 0.72;
+    part(cw, 0.34, d * 0.18, fMat.woodDark, 0, 0.17, cz);                    // counter run
+    part(cw + 0.04, 0.04, d * 0.2, fMat.oak, 0, 0.36, cz, false);            // worktop
+    part(cw * 0.3, 0.03, d * 0.12, fMat.metal, -cw * 0.22, 0.38, cz, false); // sink
+    cylPart(g, 0.02, 0.16, fMat.metal, -cw * 0.22, 0.45, cz - d * 0.06, false);
+    part(cw * 0.26, 0.02, d * 0.12, fMat.dark, cw * 0.2, 0.38, cz, false);   // hob
+    for (const [dx, dz2] of [[-0.1, -0.04], [0.1, -0.04], [-0.1, 0.08], [0.1, 0.08]])
+      cylPart(g, 0.022, 0.012, fMat.metal, cw * 0.2 + dx * cw * 0.3, 0.39, cz + dz2 * d * 0.3, false);
+    for (const sx of [-1, 1]) part(0.03, 0.02, 0.1, fMat.brass, sx * cw * 0.12, 0.3, cz + d * 0.09, false); // handles
+    // upper cabinets
+    part(cw * 0.8, 0.18, d * 0.12, fMat.wood, 0, 0.78, cz - d * 0.02);
+    // fridge
+    part(0.3, 0.86, 0.3, fMat.white, w * 0.36, 0.43, cz + d * 0.2);
+    part(0.02, 0.3, 0.02, fMat.metal, w * 0.36 - 0.14, 0.55, cz + d * 0.2 + 0.15, false);
+    // small table + stools
+    part(w * 0.26, 0.05, d * 0.2, fMat.oak, -w * 0.18, 0.34, d * 0.26);
+    cylPart(g, 0.03, 0.32, fMat.metal, -w * 0.18, 0.17, d * 0.26, false);
+    for (const sx of [-1, 1]) cylPart(g, 0.10, 0.06, fMat.fabric2, -w * 0.18 + sx * w * 0.2, 0.2, d * 0.26, false);
+    plant(w * 0.4, d * 0.3, 0.8);
+  } else if (/сан|bath|ванн|туалет/.test(nm)) {
+    const bw = Math.min(w * 0.5, w - 0.3), bd = Math.min(d * 0.36, d - 0.3);
+    part(bw, 0.22, bd, fMat.white, -w * 0.14, 0.11, -d * 0.16);              // bathtub
+    part(bw * 0.84, 0.14, bd * 0.8, fMat.water, -w * 0.14, 0.2, -d * 0.16, false); // water
+    cylPart(g, 0.02, 0.18, fMat.metal, -w * 0.14 + bw * 0.4, 0.3, -d * 0.16, false);
+    part(0.34, 0.12, 0.42, fMat.white, w * 0.3, 0.06, d * 0.22);             // wc base
+    part(0.34, 0.2, 0.2, fMat.white, w * 0.3, 0.2, d * 0.34);                // cistern
+    part(0.34, 0.04, 0.4, fMat.linen, w * 0.3, 0.14, d * 0.2, false);        // seat
+    part(0.4, 0.08, 0.3, fMat.white, -w * 0.28, 0.36, d * 0.28);             // basin
+    cylPart(g, 0.05, 0.34, fMat.white, -w * 0.28, 0.17, d * 0.28, false);
+    part(bw * 0.6, 0.4, 0.02, fMat.metal, -w * 0.28, 0.72, -d / 2 + 0.05, false); // mirror
+    part(0.03, 0.03, d * 0.3, fMat.brass, w * 0.44, 0.55, 0, false);          // towel rail
+  } else {
+    part(w * 0.26, 0.05, d * 0.22, fMat.oak, 0, 0.32, 0);
+    for (const sx of [-1, 1]) for (const sz2 of [-1, 1]) cylPart(g, 0.02, 0.3, fMat.metal, sx * w * 0.09, 0.16, sz2 * d * 0.07, false);
+    rug(w * 0.4, d * 0.3, 0);
+    plant(w * 0.3, -d * 0.28, 0.9);
+  }
+}
+
 /* the outer walls of the whole plan get windows, the shared ones get doors — always visible */
 const bounds = rooms.reduce((b, r) => {
   const x0 = r.a.cx - r.a.w / 2, x1 = r.a.cx + r.a.w / 2, z0 = r.a.cz - r.a.d / 2, z1 = r.a.cz + r.a.d / 2;
@@ -184,26 +334,7 @@ rooms.forEach(room => {
     }
   }
 
-  const nm = String(room.r.n || "").toLowerCase();
-  if (/спаль|жатын|bed/.test(nm)) {
-    slab(w * 0.5, 0.16, d * 0.42, bedMat, 0, 0.1, d * 0.02, furniture);
-    slab(w * 0.52, 0.3, 0.06, woodMat, 0, 0.16, -d * 0.19, furniture);
-  } else if (/қонақ|гостин|living|зал/.test(nm)) {
-    slab(w * 0.5, 0.14, d * 0.24, softMat, 0, 0.1, d * 0.16, furniture);
-    slab(w * 0.5, 0.22, 0.07, softMat, 0, 0.16, d * 0.29, furniture);
-    slab(w * 0.24, 0.04, d * 0.16, woodMat, 0, 0.32, -d * 0.06, furniture);
-  } else if (/каб|study|жұмыс|офис/.test(nm)) {
-    slab(w * 0.42, 0.05, d * 0.2, woodMat, 0, 0.34, -d * 0.14, furniture);
-    slab(w * 0.16, 0.34, d * 0.16, softMat, 0, 0.17, d * 0.06, furniture);
-  } else if (/ас|кух|kitchen/.test(nm)) {
-    slab(w * 0.62, 0.08, d * 0.18, woodMat, 0, 0.34, -d * 0.28, furniture);
-    slab(w * 0.2, 0.05, d * 0.18, bathMat, w * 0.16, 0.4, -d * 0.28, furniture);
-  } else if (/сан|bath|ванн|туалет/.test(nm)) {
-    slab(w * 0.28, 0.16, d * 0.26, bathMat, -w * 0.18, 0.1, -d * 0.2, furniture);
-    slab(w * 0.2, 0.1, d * 0.2, bathMat, w * 0.2, 0.06, d * 0.2, furniture);
-  } else {
-    slab(w * 0.24, 0.04, d * 0.2, woodMat, 0, 0.32, 0, furniture);
-  }
+  furnish(room, furniture, w, d);
   furniture.visible = FURN_ON;
   room.openings = openings;
   room.furniture = furniture;
