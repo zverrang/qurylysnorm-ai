@@ -585,6 +585,11 @@ def _on_lang():
         ss.lang = ss.f_lang
 
 
+def _on_anim():
+    """The toggle sits in a popover that closes on every rerun: take the value from the widget itself."""
+    ss.no_anim = bool(ss.get("anim_app"))
+
+
 def _on_nav():
     if ss.get("nav"):
         if ss.nav != ss.view:
@@ -613,7 +618,7 @@ with top_r:
                              on_change=_on_lang, required=True, label_visibility="collapsed")
     with c_set.popover("⚙ " + t(L, "settings"), use_container_width=True):
         st.toggle(f"⏯ {ANIM_TXT[L]['label']}", value=ss.no_anim, key="anim_app",
-                  help=ANIM_TXT[L]["help"])
+                  help=ANIM_TXT[L]["help"], on_change=_on_anim)
         st.caption(f"{t(L, 'model')}: Gemini · {chosen.chat_model} · {llm.embed_model}")
         for err in errors:
             st.caption(f"⚠ {err}")
