@@ -1,4 +1,4 @@
-"""QurylysNorm AI — checks a floor plan against the building codes of Kazakhstan (ҚН/СП).
+﻿"""QurylysNorm AI — checks a floor plan against the building codes of Kazakhstan (ҚН/СП).
 
 Linked functions in one scenario:
   1. the plan is read by a Vision LLM (rooms, corridors, sizes);
@@ -139,16 +139,30 @@ html:has([data-testid="stIFrame"][src*="scene=live"]) .stApp{background:transpar
 html:has([data-testid="stIFrame"][src*="scene=live"]) [data-testid="stMain"]{position:relative}
 html:has([data-testid="stIFrame"][src*="scene=live"]) [data-testid="stMain"]::before{
   content:"";position:fixed;inset:0;z-index:2;pointer-events:none;
-  background-color:rgba(11,10,9,.85);
+  background-color:rgba(11,10,9,.80);
   background-image:
     radial-gradient(1100px 560px at 82% -12%, rgba(217,164,91,.10), transparent 62%),
     radial-gradient(900px 520px at 0% 108%, rgba(129,135,150,.08), transparent 60%);
-  -webkit-backdrop-filter:blur(3px) saturate(115%);backdrop-filter:blur(3px) saturate(115%);
+  -webkit-backdrop-filter:blur(2px) saturate(112%);backdrop-filter:blur(2px) saturate(112%);
   transition:opacity .45s ease}
 html:has([data-testid="stIFrame"][src*="scene=live"]) [data-testid="stElementContainer"]:not(:has([data-testid="stIFrame"][src*="scene=live"])){
   position:relative;z-index:3}
 html:has([data-testid="stIFrame"][src*="scene=live"]) [data-testid="stHeader"]{z-index:5}
 html:has([data-testid="stIFrame"][src*="scene=live"]) [data-testid="stSidebar"]{z-index:5}
+
+/* while the 3D frame is still loading, the veil shows a still of the room instead of a black screen */
+html.qn-loading:has([data-testid="stIFrame"][src*="room=study"]) [data-testid="stMain"]::before{
+  background-image:linear-gradient(rgba(11,10,9,.80),rgba(11,10,9,.80)),url("app/static/rooms/study.jpg");
+  background-size:auto,cover;background-position:center,center;background-repeat:no-repeat}
+html.qn-loading:has([data-testid="stIFrame"][src*="room=bedroom"]) [data-testid="stMain"]::before{
+  background-image:linear-gradient(rgba(11,10,9,.80),rgba(11,10,9,.80)),url("app/static/rooms/bedroom.jpg");
+  background-size:auto,cover;background-position:center,center;background-repeat:no-repeat}
+html.qn-loading:has([data-testid="stIFrame"][src*="room=living"]) [data-testid="stMain"]::before{
+  background-image:linear-gradient(rgba(11,10,9,.80),rgba(11,10,9,.80)),url("app/static/rooms/living.jpg");
+  background-size:auto,cover;background-position:center,center;background-repeat:no-repeat}
+html.qn-loading:has([data-testid="stIFrame"][src*="room=dining"]) [data-testid="stMain"]::before{
+  background-image:linear-gradient(rgba(11,10,9,.80),rgba(11,10,9,.80)),url("app/static/rooms/dining.jpg");
+  background-size:auto,cover;background-position:center,center;background-repeat:no-repeat}
 
 /* the camera travels between rooms: every control steps aside, the flat fills the screen */
 html.qn-cine [data-testid="stMain"]::before{opacity:0}
@@ -507,7 +521,8 @@ L = ss.lang
 
 # the flat itself: one full-screen scene that stays behind the interface and is driven by the tabs
 _tour_from = ss.get("tour_from")
-st_iframe(f"app/static/tour3d.html?scene=live&lang={L}&boot={ss.get('boot', '')}"
+_room_now = VIEW_ROOMS.get(ss.view, "study")
+st_iframe(f"app/static/tour3d.html?scene=live&lang={L}&boot={ss.get('boot', '')}&room={_tour_from or _room_now}"
           + (f"&from={_tour_from}" if _tour_from else ""), height=1, scrolling=False)
 ss.tour_from = None
 

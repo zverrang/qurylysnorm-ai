@@ -1107,6 +1107,18 @@ function cine(on) {
   } catch (e) { /* cross-origin: the interface simply stays visible */ }
 }
 
+/* the parent shows a still of the room while this frame is still loading; drop it as soon as we render */
+function sceneReady(on) {
+  try { window.parent.document.documentElement.classList.toggle("qn-scene-ready", !!on); } catch (e) {}
+}
+function sceneLoading(on) {
+  try {
+    window.parent.document.documentElement.classList.toggle("qn-loading", !!on);
+    if (on) window.parent.document.documentElement.classList.remove("qn-scene-ready");
+  } catch (e) {}
+}
+if (LIVE) { sceneReady(false); sceneLoading(true); }
+
 function resumeIntro() {
   if (!walk || !walk.intro || walk.entered) return;
   walk.entered = true;
@@ -1340,13 +1352,12 @@ if (MODE === "rooms" && !reduce) {
     cine(false);                                  // a fresh frame always starts with the interface shown
     setHud(start);
     if (LIVE) {
-      /* the flat is a full-screen background: a fresh boot walks in from the door,
-         a section change walks from the room we are leaving, anything else is a static frame */
+      /* the flat is a full-screen background: a section change walks from the room we are leaving,
+         the first entry after the door simply shows the room (a walk there would jump the camera) */
       const BOOT = params.get("boot") || "";
       let seenBoot = "";
       try { seenBoot = sessionStorage.getItem("qnLiveBoot") || ""; } catch (e) {}
-      const fresh = !!BOOT && BOOT !== seenBoot;
-      if (fresh) { try { sessionStorage.setItem("qnLiveBoot", BOOT); } catch (e) {} }
+      if (BOOT && BOOT !== seenBoot) { try { sessionStorage.setItem("qnLiveBoot", BOOT); } catch (e) {} }
       if (FROM && FROM !== start && ROOMS[FROM]) {
         document.body.classList.add("fromload");
         room = FROM;
@@ -1354,14 +1365,7 @@ if (MODE === "rooms" && !reduce) {
         camLook.set(ROOMS[FROM].focus[0], ROOMS[FROM].focus[1], ROOMS[FROM].focus[2]);
         camera.position.copy(camEye);
         camera.lookAt(camLook);
-        goTo(start);
-      } else if (fresh) {
-        room = null;
-        camEye.set(4.8, EYE, 1.15);
-        camLook.set(4.8, 1.30, 4.2);
-        camera.position.copy(camEye);
-        camera.lookAt(camLook);
-        directWalk(start);
+        livePending = () => goTo(start);      // runs after the first frame is actually on screen
       } else {
         room = start;
         camEye.set(ROOMS[start].eye[0], EYE, ROOMS[start].eye[1]);
@@ -1401,6 +1405,7 @@ if (MODE === "rooms" && !reduce) {
 }
 
 let firstFrame = true;
+let livePending = null;      // the cinematic walk waits for the first painted frame, so nothing goes black
 let lastNow = performance.now();
 function frame(now) {
   if (!visible) { lastNow = now; requestAnimationFrame(frame); return; }
@@ -1419,7 +1424,13 @@ function frame(now) {
   if (firstFrame) {
     renderer.shadowMap.needsUpdate = true;
     firstFrame = false;
+    if (LIVE) { sceneLoading(false); sceneReady(true); }
     if (!(MODE === "rooms" && booting)) requestAnimationFrame(() => document.body.classList.add("ready"));
+    if (LIVE && livePending) {
+      const fn = livePending;
+      livePending = null;
+      setTimeout(fn, 90);        // let the still fade and the room paint before the camera starts moving
+    }
   }
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
