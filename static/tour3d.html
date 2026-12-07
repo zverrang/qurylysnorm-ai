@@ -69,6 +69,7 @@
       linear-gradient(180deg,rgba(11,10,9,.5) 0%,rgba(11,10,9,0) 26%)}
   body.live .vignette{background:radial-gradient(120% 120% at 50% 45%,transparent 58%,rgba(0,0,0,.45) 100%)}
   body.live .enter{display:none!important}
+  body.no-hud .hud,body.no-hud .scrim,body.no-hud .vignette{display:none!important}
   body.live.ready .hud{display:flex;opacity:0;transition:opacity .5s ease}
   body.live.cine .hud{opacity:1}
   body.live.cine .scrim{background:linear-gradient(0deg,rgba(11,10,9,.45) 0%,rgba(11,10,9,0) 38%)}
@@ -121,6 +122,8 @@ const LIVE = SCENE === "live";                       // a full-screen background
 const MODE = SCENE === "rooms" || LIVE ? "rooms" : "login";
 const INTRO = params.get("intro") || "";
 const FROM = params.get("from") || null;
+const POSE = params.get("pose") || "";               // "entry": freeze the doorway view (used to shoot the cover still)
+const ENTER = params.get("enter") === "1";           // the door was just opened: walk in, then hand the screen back
 if (MODE === "rooms") document.body.classList.add("rooms");
 if (LIVE) document.body.classList.add("live");
 const TXT = {
@@ -1101,6 +1104,7 @@ function showEnter(on) {
 let cineAt = 0;
 function cine(on) {
   cineAt = on ? performance.now() : 0;
+  if (on) dropCover();
   try {
     window.parent.document.documentElement.classList.toggle("qn-cine", !!on);
     document.body.classList.toggle("cine", !!on);
@@ -1118,6 +1122,27 @@ function sceneLoading(on) {
   } catch (e) {}
 }
 if (LIVE) { sceneReady(false); sceneLoading(true); }
+
+/* the first entry after the door: a still of the doorway covers the app until the camera walks in */
+let entryCover = null;
+function makeCover() {
+  try {
+    entryCover = window.parent.document.createElement("div");
+    entryCover.id = "qn-entry-cover";
+    entryCover.style.cssText =
+      "position:fixed;inset:0;z-index:9999;pointer-events:none;opacity:1;transition:opacity .55s ease;" +
+      "background:#0B0A09 url('app/static/rooms/entry.jpg') center/cover no-repeat";
+    window.parent.document.body.appendChild(entryCover);
+  } catch (e) { entryCover = null; }
+}
+function dropCover() {
+  const c = entryCover;
+  entryCover = null;
+  if (!c) return;
+  c.style.opacity = "0";
+  setTimeout(() => { if (c.isConnected) c.remove(); }, 700);
+}
+if (LIVE && ENTER) { makeCover(); setTimeout(dropCover, 9000); }
 
 function resumeIntro() {
   if (!walk || !walk.intro || walk.entered) return;
@@ -1283,7 +1308,7 @@ function updateRooms(t, dt) {
       cine(false);
       if (queued) { const q = queued; queued = null; goTo(q); }
     }
-  } else if (!booting) {
+  } else if (!booting && room) {
     const b = ROOMS[room], f = b.focus;
     camEye.set(b.eye[0] + Math.sin(t * 0.33) * 0.014, EYE + Math.sin(t * 0.85) * 0.007,
                b.eye[1] + Math.cos(t * 0.29) * 0.014);
@@ -1357,7 +1382,18 @@ if (MODE === "rooms" && !reduce) {
       const BOOT = params.get("boot") || "";
       let seenBoot = "";
       try { seenBoot = sessionStorage.getItem("qnLiveBoot") || ""; } catch (e) {}
-      if (BOOT && BOOT !== seenBoot) { try { sessionStorage.setItem("qnLiveBoot", BOOT); } catch (e) {} }
+      const fresh = !!BOOT && BOOT !== seenBoot;
+      if (fresh) { try { sessionStorage.setItem("qnLiveBoot", BOOT); } catch (e) {} }
+      if (POSE === "entry") {
+        room = start;
+        camEye.set(4.8, EYE, 1.10);
+        camLook.set(4.8, 1.32, 4.4);
+        camera.position.copy(camEye);
+        camera.lookAt(camLook);
+        document.body.classList.add("fromload", "no-hud");
+        requestAnimationFrame(() => document.body.classList.add("ready"));
+        return;
+      }
       if (FROM && FROM !== start && ROOMS[FROM]) {
         document.body.classList.add("fromload");
         room = FROM;
@@ -1366,6 +1402,15 @@ if (MODE === "rooms" && !reduce) {
         camera.position.copy(camEye);
         camera.lookAt(camLook);
         livePending = () => goTo(start);      // runs after the first frame is actually on screen
+      } else if (ENTER) {
+        /* the door was just opened: stand in the doorway, then walk into the room of the open section */
+        room = null;
+        camEye.set(4.8, EYE, 1.10);
+        camLook.set(4.8, 1.32, 4.4);
+        camera.position.copy(camEye);
+        camera.lookAt(camLook);
+        livePending = () => directWalk(start);
+        if (rendered && livePending) { const fn = livePending; livePending = null; setTimeout(fn, 60); }
       } else {
         room = start;
         camEye.set(ROOMS[start].eye[0], EYE, ROOMS[start].eye[1]);
@@ -1405,6 +1450,7 @@ if (MODE === "rooms" && !reduce) {
 }
 
 let firstFrame = true;
+let rendered = false;         // true once the first frame is on screen; a late boot must start its walk itself
 let livePending = null;      // the cinematic walk waits for the first painted frame, so nothing goes black
 let lastNow = performance.now();
 function frame(now) {
@@ -1424,6 +1470,7 @@ function frame(now) {
   if (firstFrame) {
     renderer.shadowMap.needsUpdate = true;
     firstFrame = false;
+    rendered = true;
     if (LIVE) { sceneLoading(false); sceneReady(true); }
     if (!(MODE === "rooms" && booting)) requestAnimationFrame(() => document.body.classList.add("ready"));
     if (LIVE && livePending) {

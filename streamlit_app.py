@@ -1,4 +1,4 @@
-﻿"""QurylysNorm AI — checks a floor plan against the building codes of Kazakhstan (ҚН/СП).
+"""QurylysNorm AI — checks a floor plan against the building codes of Kazakhstan (ҚН/СП).
 
 Linked functions in one scenario:
   1. the plan is read by a Vision LLM (rooms, corridors, sizes);
@@ -163,6 +163,9 @@ html.qn-loading:has([data-testid="stIFrame"][src*="room=living"]) [data-testid="
 html.qn-loading:has([data-testid="stIFrame"][src*="room=dining"]) [data-testid="stMain"]::before{
   background-image:linear-gradient(rgba(11,10,9,.80),rgba(11,10,9,.80)),url("app/static/rooms/dining.jpg");
   background-size:auto,cover;background-position:center,center;background-repeat:no-repeat}
+
+/* the interface fades in when the camera has finished a walk (into the flat or between rooms) */
+html:has([data-testid="stIFrame"][src*="scene=live"]) [data-testid="stElementContainer"]{transition:opacity .6s ease}
 
 /* the camera travels between rooms: every control steps aside, the flat fills the screen */
 html.qn-cine [data-testid="stMain"]::before{opacity:0}
@@ -511,6 +514,7 @@ if ss.stage == "door":
     if st.button("door-enter", key="door_enter"):
         ss.stage = "app"
         ss.boot = pysecrets.token_hex(4)
+        ss.enter_walk = True          # the camera walks in, the interface fades in after the walk
         st.rerun()
     st.stop()
 
@@ -522,9 +526,11 @@ L = ss.lang
 # the flat itself: one full-screen scene that stays behind the interface and is driven by the tabs
 _tour_from = ss.get("tour_from")
 _room_now = VIEW_ROOMS.get(ss.view, "study")
-st_iframe(f"app/static/tour3d.html?scene=live&lang={L}&boot={ss.get('boot', '')}&room={_tour_from or _room_now}"
+_enter = "&enter=1" if ss.get("enter_walk") else ""
+st_iframe(f"app/static/tour3d.html?scene=live&lang={L}&boot={ss.get('boot', '')}&room={_tour_from or _room_now}{_enter}"
           + (f"&from={_tour_from}" if _tour_from else ""), height=1, scrolling=False)
 ss.tour_from = None
+ss.enter_walk = False
 
 gemini_key = str(secret("GEMINI_API_KEY", "") or "").strip().strip("\"'").strip()  # a pasted key may carry spaces or quotes
 

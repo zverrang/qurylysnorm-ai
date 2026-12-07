@@ -239,7 +239,7 @@ git rebase origin/main        # или merge, но не force-push
 |---|---|---|
 | `login` | `static/hero3d.html` (дом крутится) + карточка `Кіру` | верный пароль → `stage="door"`, `ss.boot=<token>`, `st.rerun()` |
 | `door` | `static/hero3d.html?stage=door` на весь экран — та же модель, что крутилась на логине; камера съезжает с орбиты к входной двери | клик по двери/`#cta` → JS нажимает скрытую `st.button("door-enter", key="door_enter")` → `stage="app"` |
-| `app` | `static/tour3d.html?scene=live` — 3D на весь экран фоном + интерфейс поверх | — |
+| `app` | `static/tour3d.html?scene=live` — 3D на весь экран фоном + интерфейс поверх; после двери сначала проезд в квартиру от порога (`&enter=1`), интерфейс проявляется по его окончании | — |
 
 Вход в макете `static/hero3d.html` (`stage=door`) — в модели дорисован портал с дверной створкой у входа в квартиру (`ENTRY` x≈4.85, z=7.2, высота 2.12 м, латунная ручка) и тёплый свет у двери; камера за 2.9 с переезжает с позиции орбиты к двери, створка подсвечивается при наведении и открывается при клике. Тексты kk/ru, кнопка `#cta` + Enter/Space. Отладка: `window.__qn` (`stage`, `settled`, `doorOnScreen`, `hit(x,y)`, `enter()`, `pos`, `triangles`).
 
@@ -258,5 +258,7 @@ git rebase origin/main        # или merge, но не force-push
 Поэтому нельзя вешать `opacity/z-index` на `stMain` или `stMainBlockContainer`: это делает их stacking context и ломает порядок слоёв.
 
 Проверки перед пушем — те же (раздел 4) плюс `node --check` для `static/hero3d.html` и `static/tour3d.html`.
+
+**Вход в квартиру после двери.** Кнопка двери ставит `ss.enter_walk`, раннер добавляет в URL сцены `&enter=1`. Сцена сразу вешает в родителя непрозрачный оверлей `#qn-entry-cover` со стоп-кадром `static/rooms/entry.jpg`, ставит камеру в проём (4.8; 1.10) и после первого отрисованного кадра едет `directWalk(start)`; на старте проезда оверлей плавно гаснет (`cine(true)`), по прибытии `cine(false)` снимает `qn-cine` — интерфейс проявляется за 0.6 с. Стоп-кадр проёма снимается через `?pose=entry` (в этом режиме HUD скрыт, сцена статична).
 
 QA-скрипты (вне репозитория, `C:\Documents\deepseek-harness\default-workspace\_qa\`): `final_visual.py` (весь сценарий + скриншоты), `walk_check.py` (таймлайн `qn-cine` и комнат), `probe_cine.py` (внутреннее состояние сцены через `window.__qnLive`), `preview.py` (отдельная сцена), `layers.py` (разбор слоёв и фона).
