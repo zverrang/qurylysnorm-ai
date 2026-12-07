@@ -301,7 +301,10 @@ const CUT = 0.95;   // the facades facing the camera are cut low, so the rooms a
 const OWN = T / 2, STOP = -T / 2;
 wall(0, 0, 10.4, 0, [win(1.0, 2.8), win(7.0, 9.0)], M.wall, H, [OWN, OWN]);
 wall(10.4, 0, 10.4, 7.2, [win(0.8, 2.4), win(4.6, 6.2)], M.wall, CUT, [STOP, STOP]);
-wall(10.4, 7.2, 0, 7.2, [win(1.4, 3.0), door(5.1, 6.0, { front: true, leaf: false }), win(8.3, 9.0, 1.5, 2.1)], M.wall, CUT, [OWN, STOP]);
+/* front facade: cut away like an architect's model, except a full-height wall around the entrance door */
+wall(10.4, 7.2, 6.05, 7.2, [win(1.4, 3.0)], M.wall, CUT, [OWN, 0]);
+wall(6.05, 7.2, 3.75, 7.2, [door(0.75, 1.65, { front: true, leaf: false })], M.wall, H, [0, 0]);
+wall(3.75, 7.2, 0, 7.2, [win(1.65, 2.35, 1.5, 2.1)], M.wall, CUT, [0, STOP]);
 wall(0, 7.2, 0, 0, [win(5.1, 6.5)], M.wall, H, [OWN, STOP]);
 // inner walls stop at the faces of the walls they meet
 wall(4.0, 0, 4.0, 7.2, [door(2.8, 3.6), door(4.4, 5.0, { leaf: false }), door(6.0, 6.75, { side: -1 })], M.wall2, H, [STOP, STOP]);
@@ -318,15 +321,10 @@ plan.add(entry);
 const leafMat = M.dark.clone();
 leafMat.color.setHex(0x3b2b1e);
 leafMat.roughness = 0.72;
-box(0.11, ENTRY.h + 0.12, T + 0.07, -ENTRY.w / 2, (ENTRY.h + 0.12) / 2, 0, M.oak, 0, entry);
-box(0.11, ENTRY.h + 0.12, T + 0.07, ENTRY.w / 2, (ENTRY.h + 0.12) / 2, 0, M.oak, 0, entry);
-box(ENTRY.w + 0.22, 0.11, T + 0.07, 0, ENTRY.h + 0.17, 0, M.oak, 0, entry);
 const entryLeaf = box(ENTRY.w - 0.11, ENTRY.h - 0.03, 0.05, 0, (ENTRY.h - 0.03) / 2, 0.03, leafMat, 0, entry);
 cyl(0.017, 0.017, 0.13, ENTRY.w / 2 - 0.24, 1.02, 0.10, M.metal, 8, entry).rotation.x = Math.PI / 2;
 
-/* vestibule around the entrance: full-height piers, canopy, steps, lantern — the door stops being a hole in a cut wall */
-box(0.26, 2.46, 0.46, -ENTRY.w / 2 - 0.13, 1.23, 0.05, M.wall, 0, entry);
-box(0.26, 2.46, 0.46,  ENTRY.w / 2 + 0.13, 1.23, 0.05, M.wall, 0, entry);
+/* canopy, lantern, steps, house number — the wall around the door is already full height */
 box(2.02, 0.13, 0.70, 0, 2.52, 0.14, M.cap, 0, entry);                       // canopy slab
 box(2.02, 0.03, 0.07, 0, 2.44, 0.46, M.metal, 0, entry).castShadow = false;  // brass drip edge
 box(0.09, 0.09, 0.09, 0, 2.36, 0.30, M.metal, 0, entry);                     // lantern bracket
@@ -363,6 +361,24 @@ floor(0, 5.4, 4.0, 7.2, M.tiles, 1.6);
 floor(4.0, 0, 5.6, 7.2, M.parquet);
 floor(5.6, 0, 10.4, 3.8, M.parquet);
 floor(5.6, 3.8, 10.4, 7.2, M.parquet);
+
+/* ---------- finishing: skirting boards, rugs, cushions ---------- */
+const skirt = new THREE.MeshStandardMaterial({ color: 0x1e1915, roughness: .82 });
+box(10.2, .11, .03, 5.2, .055, .095, skirt);        // along the back wall
+box(.03, .11, 7.0, .095, .055, 3.6, skirt);         // left end wall
+box(.03, .11, 7.0, 10.305, .055, 3.6, skirt);       // right end wall
+box(10.2, .11, .03, 5.2, .055, 7.105, skirt);       // along the front wall
+box(.03, .11, 3.3, 4.095, .055, 5.45, skirt);       // corridor side, left
+box(.03, .11, 3.3, 5.505, .055, 5.45, skirt);       // corridor side, right
+box(2.3, .30, .06, 4.9, .15, 7.30, M.cap).castShadow = false;   // facade plinth at the entrance
+
+const rugMat = new THREE.MeshStandardMaterial({ color: 0x2b241d, roughness: .98 });
+flat(2.7, 1.9, 2.0, 1.85, rugMat, 0.008);           // living room
+flat(1.8, 1.2, 7.9, 1.5, rugMat, 0.008);            // bedroom
+
+const cush = new THREE.MeshStandardMaterial({ color: 0x6d5a44, roughness: .95 });
+box(.36, .26, .13, 1.95, .78, 1.33, cush).rotation.x = -.24;
+box(.36, .26, .13, 2.55, .78, 1.33, cush).rotation.x = -.24;
 
 function flat(w, d, x, z, mat, y = 0.012) {
   const m = mesh(new THREE.PlaneGeometry(w, d), mat, x, y, z);

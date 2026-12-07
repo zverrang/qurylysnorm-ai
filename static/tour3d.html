@@ -1104,7 +1104,7 @@ function showEnter(on) {
 let cineAt = 0;
 function cine(on) {
   cineAt = on ? performance.now() : 0;
-  if (on) dropCover();
+  if (on) { dropCover(); dropPoster(); }
   try {
     window.parent.document.documentElement.classList.toggle("qn-cine", !!on);
     document.body.classList.toggle("cine", !!on);
@@ -1123,6 +1123,13 @@ function sceneLoading(on) {
 }
 if (LIVE) { sceneReady(false); sceneLoading(true); }
 
+/* how many times this frame has been (re)loaded — a persistent frame keeps its scene warm */
+let boots = 0;
+try {
+  boots = (parseInt(sessionStorage.getItem("qnBoots") || "0", 10) || 0) + 1;
+  sessionStorage.setItem("qnBoots", String(boots));
+} catch (e) { boots = 0; }
+
 /* the first entry after the door: a still of the doorway covers the app until the camera walks in */
 let entryCover = null;
 function makeCover() {
@@ -1134,6 +1141,9 @@ function makeCover() {
       "background:#0B0A09 url('app/static/rooms/entry.jpg') center/cover no-repeat";
     window.parent.document.body.appendChild(entryCover);
   } catch (e) { entryCover = null; }
+}
+function dropPoster() {
+  try { window.parent.document.querySelectorAll(".qn-poster").forEach(e => e.remove()); } catch (e) {}
 }
 function dropCover() {
   const c = entryCover;
@@ -1164,6 +1174,7 @@ const v3 = ([x, z]) => new THREE.Vector3(x, EYE, z);
 
 function setHud(r) {
   room = r;
+  try { sessionStorage.setItem("qnLastRoom", r); } catch (e) {}
   hudOnly(r);
 }
 function hudOnly(r) {
@@ -1340,6 +1351,20 @@ let moFrame = 0;
 function watchNav() {
   if (watchNav.on) return;
   watchNav.on = true;
+  /* react on the click itself, not on the rerun that follows: the camera starts moving immediately.
+     The class is removed only by a real walk ending, and the 12 s guard covers a lost walk. */
+  try {
+    window.parent.document.addEventListener("pointerdown", ev => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest('[data-testid="stButtonGroup"] button') : null;
+      if (!btn) return;
+      const group = btn.closest('[data-testid="stButtonGroup"]');
+      if (!group || group.querySelectorAll("button").length !== VIEW_ROOMS.length) return;
+      if (btn.getAttribute("aria-checked") === "true") return;      // same section: nothing to walk
+      if (walk) return;
+      cineAt = performance.now();
+      try { window.parent.document.documentElement.classList.add("qn-cine"); } catch (e) {}
+    }, true);
+  } catch (e) { /* cross-origin: stay put */ }
   try {
     new MutationObserver(() => {
       if (moFrame) return;
@@ -1381,9 +1406,14 @@ if (MODE === "rooms" && !reduce) {
          the first entry after the door simply shows the room (a walk there would jump the camera) */
       const BOOT = params.get("boot") || "";
       let seenBoot = "";
-      try { seenBoot = sessionStorage.getItem("qnLiveBoot") || ""; } catch (e) {}
+      let lastRoom = "";
+      try {
+        seenBoot = sessionStorage.getItem("qnLiveBoot") || "";
+        lastRoom = sessionStorage.getItem("qnLastRoom") || "";
+      } catch (e) {}
       const fresh = !!BOOT && BOOT !== seenBoot;
       if (fresh) { try { sessionStorage.setItem("qnLiveBoot", BOOT); } catch (e) {} }
+      const fromRoom = (FROM && ROOMS[FROM]) ? FROM : (ROOMS[lastRoom] ? lastRoom : null);
       if (POSE === "entry") {
         room = start;
         camEye.set(4.8, EYE, 1.10);
@@ -1394,11 +1424,11 @@ if (MODE === "rooms" && !reduce) {
         requestAnimationFrame(() => document.body.classList.add("ready"));
         return;
       }
-      if (FROM && FROM !== start && ROOMS[FROM]) {
+      if (fromRoom && fromRoom !== start) {
         document.body.classList.add("fromload");
-        room = FROM;
-        camEye.set(ROOMS[FROM].eye[0], EYE, ROOMS[FROM].eye[1]);
-        camLook.set(ROOMS[FROM].focus[0], ROOMS[FROM].focus[1], ROOMS[FROM].focus[2]);
+        room = fromRoom;
+        camEye.set(ROOMS[fromRoom].eye[0], EYE, ROOMS[fromRoom].eye[1]);
+        camLook.set(ROOMS[fromRoom].focus[0], ROOMS[fromRoom].focus[1], ROOMS[fromRoom].focus[2]);
         camera.position.copy(camEye);
         camera.lookAt(camLook);
         livePending = () => goTo(start);      // runs after the first frame is actually on screen
@@ -1471,7 +1501,7 @@ function frame(now) {
     renderer.shadowMap.needsUpdate = true;
     firstFrame = false;
     rendered = true;
-    if (LIVE) { sceneLoading(false); sceneReady(true); }
+    if (LIVE) { sceneLoading(false); sceneReady(true); dropPoster(); }
     if (!(MODE === "rooms" && booting)) requestAnimationFrame(() => document.body.classList.add("ready"));
     if (LIVE && livePending) {
       const fn = livePending;
@@ -1524,6 +1554,7 @@ addEventListener("resize", resize);
 
 /* debug hook for automated QA */
 window.__qnLive = {
+  get boots() { return boots; },
   get walk() { return walk ? { to: walk.to, t: +walk.t.toFixed(2), dur: +walk.dur.toFixed(2), intro: !!walk.intro } : null; },
   get room() { return room; },
   get visible() { return visible; },

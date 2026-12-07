@@ -164,6 +164,11 @@ html.qn-loading:has([data-testid="stIFrame"][src*="room=dining"]) [data-testid="
   background-image:linear-gradient(rgba(11,10,9,.80),rgba(11,10,9,.80)),url("app/static/rooms/dining.jpg");
   background-size:auto,cover;background-position:center,center;background-repeat:no-repeat}
 
+/* a still of the room covers the load gap: no black frame while the 3D frame boots */
+.qn-poster{position:fixed;inset:0;z-index:2;pointer-events:none;background-color:#0B0A09;
+  background-position:center;background-size:cover;opacity:1;transition:opacity .45s ease}
+[data-testid="stElementContainer"]:has(.qn-poster){position:relative!important;z-index:2!important;opacity:1!important;pointer-events:none!important}
+
 /* the interface fades in when the camera has finished a walk (into the flat or between rooms) */
 html:has([data-testid="stIFrame"][src*="scene=live"]) [data-testid="stElementContainer"]{transition:opacity .6s ease}
 
@@ -527,10 +532,14 @@ L = ss.lang
 _tour_from = ss.get("tour_from")
 _room_now = VIEW_ROOMS.get(ss.view, "study")
 _enter = "&enter=1" if ss.get("enter_walk") else ""
-st_iframe(f"app/static/tour3d.html?scene=live&lang={L}&boot={ss.get('boot', '')}&room={_tour_from or _room_now}{_enter}"
-          + (f"&from={_tour_from}" if _tour_from else ""), height=1, scrolling=False)
+st_iframe(f"app/static/tour3d.html?scene=live&lang={L}&boot={ss.get('boot', '')}{_enter}", height=1, scrolling=False)
 ss.tour_from = None
 ss.enter_walk = False
+
+# a still of the room we are leaving covers the frame while the 3D loads; the scene drops it when it takes over
+if not _enter:
+    st.markdown(f"<div class='qn-poster' style=\"background-image:url('app/static/rooms/{_tour_from or _room_now}.jpg')\"></div>",
+                unsafe_allow_html=True)
 
 gemini_key = str(secret("GEMINI_API_KEY", "") or "").strip().strip("\"'").strip()  # a pasted key may carry spaces or quotes
 
