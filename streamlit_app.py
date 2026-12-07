@@ -601,13 +601,12 @@ with top_l:
                 unsafe_allow_html=True)
 with top_r:
     ss.f_lang = ss.lang
-    c_lang, c_anim, c_set = st.columns([4, 3, 5], vertical_alignment="center")
+    c_lang, c_set = st.columns([5, 4], vertical_alignment="center")
     c_lang.segmented_control(t(L, "lang"), ["kk", "ru"], format_func=lambda x: {"kk": "ҚАЗ", "ru": "РУС"}[x], key="f_lang",
                              on_change=_on_lang, required=True, label_visibility="collapsed")
-    c_anim.toggle("⏯", value=ss.no_anim, key="anim_app", label_visibility="collapsed",
-                  help=f"{t(L, 'anim')}: {t(L, 'anim_help')}")
     with c_set.popover("⚙ " + t(L, "settings"), use_container_width=True):
-        st.caption(f"{t(L, 'anim')}: {'⏸' if ss.no_anim else '▶'} · {t(L, 'anim_help')}")
+        st.toggle(f"⏯ {t(L, 'anim')}", value=ss.no_anim, key="anim_app",
+                  help=f"{t(L, 'anim')}: {t(L, 'anim_help')}")
         st.caption(f"{t(L, 'model')}: Gemini · {chosen.chat_model} · {llm.embed_model}")
         for err in errors:
             st.caption(f"⚠ {err}")

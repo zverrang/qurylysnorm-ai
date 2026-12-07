@@ -1732,6 +1732,12 @@ function frame(now) {
 }
 
 if (reduce) {
+  /* animations off (or reduced motion): a freshly mounted frame must always reveal the interface,
+     otherwise a curtain set by the previous frame would stay stuck */
+  cine(false);
+  sceneLoading(false);
+  sceneReady(true);
+  dropPoster();
   if (MODE === "rooms") {
     const place = r => {
       setHud(r);
