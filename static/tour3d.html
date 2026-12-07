@@ -794,14 +794,19 @@ function art(mat, x, y, z, w, h, axis = "x") {
     box(t, h, d, x + w / 2 + t / 2, y, z, M.artFrame);
     flat(w, h, x, y, z + 0.021, mat, root, 0, 0);
   } else {
+    /* a wall perpendicular to x: the strips run along z, the print itself faces +x */
     box(d, t, w + 2 * t, x, y + h / 2 + t / 2, z, M.artFrame);
     box(d, t, w + 2 * t, x, y - h / 2 - t / 2, z, M.artFrame);
     box(d, h, t, x, y, z - w / 2 - t / 2, M.artFrame);
     box(d, h, t, x, y, z + w / 2 + t / 2, M.artFrame);
-    flat(w, h, x + 0.021, y, z, mat, root, 0, Math.PI / 2);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    m.position.set(x + 0.021, y, z);
+    m.rotation.y = Math.PI / 2;
+    m.receiveShadow = true;
+    root.add(m);
   }
 }
-art(M.artB, 1.1, 1.52, 0.09, 0.86, 0.58, "z");
+art(M.artB, 1.1, 1.52, 0.09, 0.86, 0.58, "x");     // on the back wall of the living room
 /* the bedroom is left with a single picture (above the bed) — a second one on the same wall overlapped it */
 art(M.artC, 8.95, 1.52, 3.89, 0.92, 0.6, "x");
 

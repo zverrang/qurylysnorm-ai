@@ -150,20 +150,6 @@ html:has([data-testid="stIFrame"][src*="scene=live"]) [data-testid="stElementCon
 html:has([data-testid="stIFrame"][src*="scene=live"]) [data-testid="stHeader"]{z-index:5}
 html:has([data-testid="stIFrame"][src*="scene=live"]) [data-testid="stSidebar"]{z-index:5}
 
-/* while the 3D frame is still loading, the veil shows a still of the room instead of a black screen */
-html.qn-loading:has([data-testid="stIFrame"][src*="room=study"]) [data-testid="stMain"]::before{
-  background-image:linear-gradient(rgba(11,10,9,.80),rgba(11,10,9,.80)),url("app/static/rooms/study.jpg");
-  background-size:auto,cover;background-position:center,center;background-repeat:no-repeat}
-html.qn-loading:has([data-testid="stIFrame"][src*="room=bedroom"]) [data-testid="stMain"]::before{
-  background-image:linear-gradient(rgba(11,10,9,.80),rgba(11,10,9,.80)),url("app/static/rooms/bedroom.jpg");
-  background-size:auto,cover;background-position:center,center;background-repeat:no-repeat}
-html.qn-loading:has([data-testid="stIFrame"][src*="room=living"]) [data-testid="stMain"]::before{
-  background-image:linear-gradient(rgba(11,10,9,.80),rgba(11,10,9,.80)),url("app/static/rooms/living.jpg");
-  background-size:auto,cover;background-position:center,center;background-repeat:no-repeat}
-html.qn-loading:has([data-testid="stIFrame"][src*="room=dining"]) [data-testid="stMain"]::before{
-  background-image:linear-gradient(rgba(11,10,9,.80),rgba(11,10,9,.80)),url("app/static/rooms/dining.jpg");
-  background-size:auto,cover;background-position:center,center;background-repeat:no-repeat}
-
 /* a still of the room covers the load gap: no black frame while the 3D frame boots */
 .qn-poster{position:fixed;inset:0;z-index:2;pointer-events:none;background-color:#0B0A09;
   background-position:center;background-size:cover;opacity:1;transition:opacity .45s ease}
@@ -219,6 +205,11 @@ html:has([data-testid="stIFrame"][src*="stage=door"]) [data-testid="stToolbar"]{
   background:linear-gradient(180deg,rgba(27,24,21,.86),rgba(20,18,16,.86));transition:border-color .2s ease}
 [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .qn-card):hover{border-color:rgba(217,164,91,.32)!important}
 [data-testid="stChatMessage"]{background:rgba(242,238,232,.03);border:1px solid var(--qn-line);border-radius:14px}
+/* Streamlit's default alerts are bright blue and break the palette */
+[data-testid="stAlert"]{background:rgba(242,238,232,.04)!important;border:1px solid var(--qn-line)!important;
+  border-left:3px solid var(--qn-brass)!important;border-radius:12px!important;box-shadow:none!important}
+[data-testid="stAlert"] p,[data-testid="stAlert"] span,[data-testid="stAlert"] div{color:var(--qn-body)!important}
+[data-testid="stAlert"] svg{color:var(--qn-brass)!important;fill:var(--qn-brass)!important}
 [data-testid="stExpander"] details{background:rgba(242,238,232,.02);border:1px solid var(--qn-line);border-radius:12px}
 [data-testid="stImage"] img{border-radius:12px}
 
