@@ -159,17 +159,17 @@ html.qn-cine [data-testid="stHeader"],html.qn-cine [data-testid="stSidebar"]{
 @media (prefers-reduced-motion: reduce){
   html:has([data-testid="stIFrame"][src*="scene=live"]) [data-testid="stMain"]::before{transition:none}}
 
-/* --- the entrance door screen, right after the password --- */
-[data-testid="stElementContainer"]:has([data-testid="stIFrame"][src*="entrance"]){
+/* --- the entrance door screen, right after the password: the same model, full screen --- */
+[data-testid="stElementContainer"]:has([data-testid="stIFrame"][src*="stage=door"]){
   position:fixed!important;left:0;top:0;width:100vw;height:100vh;z-index:60;margin:0!important;
   padding:0!important;flex:0 0 auto!important}
-[data-testid="stIFrame"][src*="entrance"]{
+[data-testid="stIFrame"][src*="stage=door"]{
   width:100vw!important;height:100vh!important;max-width:none!important;
   border:0;border-radius:0;background:#070605}
-html:has([data-testid="stIFrame"][src*="entrance"]) .stApp{background:#070605!important}
-html:has([data-testid="stIFrame"][src*="entrance"]) [data-testid="stHeader"],
-html:has([data-testid="stIFrame"][src*="entrance"]) [data-testid="stSidebar"],
-html:has([data-testid="stIFrame"][src*="entrance"]) [data-testid="stToolbar"]{display:none!important}
+html:has([data-testid="stIFrame"][src*="stage=door"]) .stApp{background:#070605!important}
+html:has([data-testid="stIFrame"][src*="stage=door"]) [data-testid="stHeader"],
+html:has([data-testid="stIFrame"][src*="stage=door"]) [data-testid="stSidebar"],
+html:has([data-testid="stIFrame"][src*="stage=door"]) [data-testid="stToolbar"]{display:none!important}
 .st-key-door_enter{display:none!important}
 
 /* --- controls --- */
@@ -491,7 +491,8 @@ if users and not ss.user:
     st.stop()
 
 if ss.stage == "door":
-    st_iframe(f"app/static/entrance.html?lang={ss.lang}", height=1, scrolling=False)
+    # the same spinning model as the login screen: the camera walks up to its entrance door
+    st_iframe(f"app/static/hero3d.html?lang={ss.lang}&stage=door", height=1, scrolling=False)
     # the door scene presses this hidden button (same origin) when the visitor opens the door
     if st.button("door-enter", key="door_enter"):
         ss.stage = "app"

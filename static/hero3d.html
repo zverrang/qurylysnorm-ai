@@ -35,6 +35,24 @@
   .narrow .legend{display:none}
   .no3d #c{display:none}
   .no3d{background:linear-gradient(180deg,rgba(11,10,9,.6),rgba(11,10,9,.9)),url("./plan.png") right center/contain no-repeat}
+  /* ----- door stage: the same model, the camera walks up to the entrance door ----- */
+  body.door .hero, body.door .badge3d{display:none}
+  #doorhud{position:fixed;left:0;right:0;bottom:0;z-index:5;display:none;flex-direction:column;
+    align-items:center;gap:10px;padding:0 20px 26px;pointer-events:none}
+  body.door #doorhud{display:flex}
+  #cta{display:inline-flex;align-items:center;gap:11px;padding:13px 22px;border-radius:999px;
+    background:rgba(16,14,12,.80);border:1px solid rgba(217,164,91,.55);color:#F2EEE8;
+    font-size:14px;font-weight:600;cursor:pointer;pointer-events:auto;
+    -webkit-backdrop-filter:blur(14px) saturate(130%);backdrop-filter:blur(14px) saturate(130%);
+    box-shadow:0 26px 60px -30px #000,0 0 0 1px rgba(217,164,91,.10) inset;
+    opacity:0;transform:translateY(10px);transition:opacity .6s ease,transform .6s ease,border-color .2s ease}
+  #cta.on{opacity:1;transform:none}
+  #cta:hover{border-color:#E8BE82;background:rgba(27,24,21,.92)}
+  #cta b{font-size:16px;color:#D9A45B}
+  #hint{margin:0;font-size:12.5px;color:#9A938A;opacity:0;transition:opacity .6s ease .15s}
+  #hint.on{opacity:1}
+  #doorfade{position:fixed;inset:0;background:#070605;opacity:0;pointer-events:none;z-index:9;transition:opacity .55s ease}
+  @media (prefers-reduced-motion: reduce){#cta,#hint,#doorfade{transition:none}}
   @media (max-width:640px){
     .hero{top:24px;left:20px;right:20px}
     .sub{font-size:14px;max-width:100%}
@@ -54,11 +72,19 @@
   <p class="sub" id="s"></p>
   <div class="legend"><span><i style="background:#7FCBA0"></i><b id="lo"></b></span><span><i style="background:#FF7A6E"></i><b id="lf"></b></span></div>
 </div>
+<div id="doorhud">
+  <div id="cta"><b>↵</b><span id="ctaTxt"></span></div>
+  <p id="hint"></p>
+</div>
+<div id="doorfade"></div>
 
 <script type="module">
 import * as THREE from "./vendor/three.module.min.js";
 
 const lang = new URLSearchParams(location.search).get("lang") === "ru" ? "ru" : "kk";
+const STAGE = new URLSearchParams(location.search).get("stage") === "door" ? "door" : "login";
+const DOOR_STAGE = STAGE === "door";
+if (DOOR_STAGE) document.body.classList.add("door");
 const TXT = {
   kk: { k: "ҚН/СП · Қазақстан", t: "Жоспардың ішіне еніңіз",
         s: "ЖИ қабат жоспарын оқып, оны ҚН/СП талаптарымен салыстырады. Нәтиже — нақты мәселе, норма және шешім.",
@@ -283,6 +309,30 @@ wall(5.6, 0, 5.6, 7.2, [door(3.0, 3.8, { side: -1 }), door(5.4, 6.2)], M.wall, H
 wall(0, 3.8, 4.0, 3.8, [door(2.3, 3.5, { leaf: false, hi: 2.3 })], M.wall, H, [STOP, STOP]);
 wall(5.6, 3.8, 10.4, 3.8, [], M.wall, H, [STOP, STOP]);
 wall(0, 5.4, 4.0, 5.4, [], M.wall2, H, [STOP, STOP]);
+
+/* ---------- entrance door in the cut front wall: the door the visitor opens ---------- */
+const ENTRY = { x: 4.85, z: 7.2, w: 0.96, h: 2.12 };
+const entry = new THREE.Group();
+entry.position.set(ENTRY.x, 0, ENTRY.z);
+plan.add(entry);
+const leafMat = M.dark.clone();
+leafMat.color.setHex(0x3b2b1e);
+leafMat.roughness = 0.72;
+box(0.11, ENTRY.h + 0.12, T + 0.07, -ENTRY.w / 2, (ENTRY.h + 0.12) / 2, 0, M.oak, 0, entry);
+box(0.11, ENTRY.h + 0.12, T + 0.07, ENTRY.w / 2, (ENTRY.h + 0.12) / 2, 0, M.oak, 0, entry);
+box(ENTRY.w + 0.22, 0.11, T + 0.07, 0, ENTRY.h + 0.17, 0, M.oak, 0, entry);
+const entryLeaf = box(ENTRY.w - 0.11, ENTRY.h - 0.03, 0.05, 0, (ENTRY.h - 0.03) / 2, 0.03, leafMat, 0, entry);
+cyl(0.017, 0.017, 0.13, ENTRY.w / 2 - 0.24, 1.02, 0.10, M.metal, 8, entry).rotation.x = Math.PI / 2;
+
+/* a soft porch light so the entrance door reads in the dark */
+const entryLight = new THREE.PointLight(0xffd2a0, 5.5, 7.5, 2);
+entryLight.position.set(ENTRY.x, 2.35, 8.3);
+scene.add(entryLight);
+const entryGlow = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.34),
+  new THREE.MeshBasicMaterial({ color: 0xffb765, transparent: true, opacity: 0.32 }));
+entryGlow.rotation.x = -Math.PI / 2;
+entryGlow.position.set(ENTRY.x, 0.02, 7.32);
+plan.add(entryGlow);
 
 /* ---------- floors ---------- */
 const slab = mesh(new THREE.BoxGeometry(11.2, 0.18, 8.0), M.base, 5.2, -0.1, 3.6);
@@ -550,7 +600,35 @@ resize();
 
 const pos = new THREE.Vector3();
 const look = new THREE.Vector3();
+
+/* door stage: the camera leaves the turntable and glides to the entrance door of the same model */
+const DOOR_END = new THREE.Vector3(6.85, 1.92, 10.25);
+const DOOR_LOOK = new THREE.Vector3(4.88, 1.05, 7.20);
+const doorStart = new THREE.Vector3();
+const doorStartLook = new THREE.Vector3();
+let doorSettled = false;
+const DOOR_MOVE = 2.9;
+
 function place(t) {
+  if (DOOR_STAGE) {
+    if (!doorStart.lengthSq()) {
+      const r0 = ORBIT.r, sp0 = Math.sin(ORBIT.phi);
+      doorStart.set(CENTER.x + r0 * sp0 * Math.sin(ORBIT.theta),
+                    CENTER.y + r0 * Math.cos(ORBIT.phi),
+                    CENTER.z + r0 * sp0 * Math.cos(ORBIT.theta));
+      doorStartLook.set(CENTER.x + LOOK.dx, CENTER.y - LOOK.dy, CENTER.z - 0.25);
+    }
+    const k = smooth(Math.min(1, Math.max(0, t / DOOR_MOVE)));
+    pos.lerpVectors(doorStart, DOOR_END, k);
+    pos.y += Math.sin(t * 1.05) * 0.014 * k;
+    pos.x += Math.sin(t * 0.63) * 0.02 * k;
+    look.lerpVectors(doorStartLook, DOOR_LOOK, k);
+    look.x += pointer.x * 0.05 * k;
+    look.y += -pointer.y * 0.035 * k;
+    camera.position.copy(pos);
+    camera.lookAt(look);
+    return;
+  }
   const r = ORBIT.r * (1 + 0.32 * narrow);
   const phi = ORBIT.phi + pointer.y * 0.05;
   const theta = ORBIT.theta + t * ORBIT.speed + pointer.x * 0.12;
@@ -559,6 +637,64 @@ function place(t) {
   look.set(CENTER.x + LOOK.dx * (1 - narrow), CENTER.y - lerp(LOOK.dy, -2.6, narrow), CENTER.z - 0.25);
   camera.position.copy(pos);
   camera.lookAt(look);
+}
+
+/* ---------- door stage: hover the door, click it, hand over to the app ---------- */
+const DOOR_TXT = {
+  kk: { cta: "Есікті басыңыз", hint: "Үйге кіру үшін осы есікті басыңыз" },
+  ru: { cta: "Нажмите на дверь", hint: "Нажмите на дверь, чтобы войти" },
+};
+const ray = new THREE.Raycaster();
+let doorHover = false;
+let doorClicked = false;
+
+function hitsDoor(ev) {
+  const b = canvas.getBoundingClientRect();
+  const nx = ((ev.clientX - b.left) / b.width) * 2 - 1;
+  const ny = -((ev.clientY - b.top) / b.height) * 2 + 1;
+  ray.setFromCamera({ x: nx, y: ny }, camera);
+  return ray.intersectObject(entryLeaf, false).length > 0;
+}
+
+function openDoor() {
+  if (doorClicked) return;
+  doorClicked = true;
+  document.getElementById("cta").classList.remove("on");
+  document.getElementById("hint").classList.remove("on");
+  leafMat.emissive.setHex(0x7a4a12);
+  leafMat.emissiveIntensity = 1.4;
+  entry.rotation.y = -0.16;                     // the leaf swings open a touch
+  document.getElementById("doorfade").style.opacity = "1";
+  setTimeout(() => {
+    let done = false;
+    try {
+      const btns = window.parent.document.querySelectorAll("button");
+      for (const b of btns) {
+        if ((b.textContent || "").includes("door-enter")) { b.click(); done = true; break; }
+      }
+    } catch (e) { /* cross-origin fallback below */ }
+    if (!done) { try { window.parent.postMessage({ qn: "door-enter" }, "*"); } catch (e) {} }
+  }, 560);
+}
+
+if (DOOR_STAGE) {
+  document.getElementById("ctaTxt").textContent = DOOR_TXT[lang].cta;
+  document.getElementById("hint").textContent = DOOR_TXT[lang].hint;
+  addEventListener("pointermove", ev => {
+    if (!doorSettled) return;
+    const h = hitsDoor(ev);
+    if (h !== doorHover) {
+      doorHover = h;
+      canvas.style.cursor = h ? "pointer" : "default";
+      leafMat.emissive.setHex(h ? 0x5a3208 : 0x000000);
+      leafMat.emissiveIntensity = h ? 0.9 : 1;
+    }
+  }, { passive: true });
+  addEventListener("pointerdown", ev => { if (doorSettled && hitsDoor(ev)) openDoor(); }, { passive: true });
+  document.getElementById("cta").addEventListener("click", openDoor);
+  addEventListener("keydown", ev => {
+    if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openDoor(); }
+  });
 }
 
 function frame(now) {
@@ -572,13 +708,23 @@ function frame(now) {
   pointer.y += (target.y - pointer.y) * k;
   place(t);
   updateScan(t);
+  if (DOOR_STAGE && !doorSettled && t > DOOR_MOVE) {
+    doorSettled = true;
+    document.getElementById("cta").classList.add("on");
+    document.getElementById("hint").classList.add("on");
+  }
   renderer.render(scene, camera);
 }
 
 if (reduce) {
-  place(0);
+  place(DOOR_STAGE ? DOOR_MOVE + 1 : 0);
   updateScan(SCAN_START + SCAN_DUR + 1);
   for (let i = 0; i < 80; i++) updateScan(SCAN_START + SCAN_DUR + 1);
+  if (DOOR_STAGE) {
+    doorSettled = true;
+    document.getElementById("cta").classList.add("on");
+    document.getElementById("hint").classList.add("on");
+  }
   renderer.render(scene, camera);
 } else {
   requestAnimationFrame(frame);
@@ -594,6 +740,15 @@ window.__qn = {
   get calls() { return renderer.info.render.calls; },
   get pos() { return camera.position.toArray().map(n => +n.toFixed(2)); },
   get lang() { return lang; },
+  get stage() { return STAGE; },
+  get settled() { return doorSettled || !DOOR_STAGE; },
+  get door() { return entry.position.toArray().map(n => +n.toFixed(2)); },
+  get doorOnScreen() {
+    const v = new THREE.Vector3(ENTRY.x, 1.1, ENTRY.z).project(camera);
+    return { x: +((v.x + 1) / 2 * canvas.clientWidth).toFixed(0), y: +((1 - v.y) / 2 * canvas.clientHeight).toFixed(0), z: +v.z.toFixed(2) };
+  },
+  hit: (x, y) => hitsDoor({ clientX: x, clientY: y }),
+  enter: () => openDoor(),
   get rings() { return ROOMS.map(r => +r.ring.material.opacity.toFixed(2)); },
   get box() {
     const b = new THREE.Box3().setFromObject(plan);
