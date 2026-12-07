@@ -64,6 +64,16 @@
   .enter:hover b{color:#181310}
   .enter b{font-size:15px;line-height:1;color:#D9A45B;transition:color .2s ease}
 
+  /* ----- live mode: full-screen background behind the working page ----- */
+  body.live .scrim{background:linear-gradient(0deg,rgba(11,10,9,.62) 0%,rgba(11,10,9,0) 42%),
+      linear-gradient(180deg,rgba(11,10,9,.5) 0%,rgba(11,10,9,0) 26%)}
+  body.live .vignette{background:radial-gradient(120% 120% at 50% 45%,transparent 58%,rgba(0,0,0,.45) 100%)}
+  body.live .enter{display:none!important}
+  body.live.ready .hud{display:flex;opacity:0;transition:opacity .5s ease}
+  body.live.cine .hud{opacity:1}
+  body.live.cine .scrim{background:linear-gradient(0deg,rgba(11,10,9,.45) 0%,rgba(11,10,9,0) 38%)}
+  body.live.cine #c{filter:saturate(1.05) contrast(1.02)}
+
   .no3d #c{display:none}
   .no3d{background:linear-gradient(180deg,rgba(11,10,9,.6),rgba(11,10,9,.9)),url("./plan.png") right center/contain no-repeat}
   @media (max-width:640px){
@@ -106,10 +116,13 @@ import * as THREE from "./vendor/three.module.min.js";
 /* ---------------------------------------------------------------- texts */
 const params = new URLSearchParams(location.search);
 const lang = params.get("lang") === "ru" ? "ru" : "kk";
-const MODE = params.get("scene") === "rooms" ? "rooms" : "login";
+const SCENE = params.get("scene") || "login";
+const LIVE = SCENE === "live";                       // a full-screen background behind the app UI
+const MODE = SCENE === "rooms" || LIVE ? "rooms" : "login";
 const INTRO = params.get("intro") || "";
 const FROM = params.get("from") || null;
 if (MODE === "rooms") document.body.classList.add("rooms");
+if (LIVE) document.body.classList.add("live");
 const TXT = {
   kk: {
     k: "ҚН/СП · Қазақстан",
@@ -1084,6 +1097,16 @@ function showEnter(on) {
   } catch (e) { /* cross-origin: the prompt still shows, the intro simply continues by itself */ }
 }
 
+/* the parent page hides its whole interface while the camera travels between rooms */
+let cineAt = 0;
+function cine(on) {
+  cineAt = on ? performance.now() : 0;
+  try {
+    window.parent.document.documentElement.classList.toggle("qn-cine", !!on);
+    document.body.classList.toggle("cine", !!on);
+  } catch (e) { /* cross-origin: the interface simply stays visible */ }
+}
+
 function resumeIntro() {
   if (!walk || !walk.intro || walk.entered) return;
   walk.entered = true;
@@ -1166,6 +1189,7 @@ function goTo(to, intro = false) {
   room = to;
   dots.forEach(d => d.classList.toggle("on", d.dataset.r === to));
   rname.textContent = ROOM_TXT[to][lang];
+  cine(true);
 }
 
 /* Turn towards another room without finishing the current route.
@@ -1184,6 +1208,7 @@ function directWalk(to) {
            dur: Math.min(5, Math.max(1.6, len / WALK_SPEED)) };
   room = to;
   setHud(to);
+  cine(true);
 }
 
 function canRetarget() {
@@ -1243,6 +1268,7 @@ function updateRooms(t, dt) {
       camLook.set(f2[0], f2[1], f2[2]);
       walk = null;
       showEnter(false);
+      cine(false);
       if (queued) { const q = queued; queued = null; goTo(q); }
     }
   } else if (!booting) {
@@ -1311,7 +1337,42 @@ if (MODE === "rooms" && !reduce) {
     if (!found && performance.now() - bootAt < 1400) { requestAnimationFrame(boot); return; }
     const start = found || VIEW_ROOMS[0];
     booting = false;
+    cine(false);                                  // a fresh frame always starts with the interface shown
     setHud(start);
+    if (LIVE) {
+      /* the flat is a full-screen background: a fresh boot walks in from the door,
+         a section change walks from the room we are leaving, anything else is a static frame */
+      const BOOT = params.get("boot") || "";
+      let seenBoot = "";
+      try { seenBoot = sessionStorage.getItem("qnLiveBoot") || ""; } catch (e) {}
+      const fresh = !!BOOT && BOOT !== seenBoot;
+      if (fresh) { try { sessionStorage.setItem("qnLiveBoot", BOOT); } catch (e) {} }
+      if (FROM && FROM !== start && ROOMS[FROM]) {
+        document.body.classList.add("fromload");
+        room = FROM;
+        camEye.set(ROOMS[FROM].eye[0], EYE, ROOMS[FROM].eye[1]);
+        camLook.set(ROOMS[FROM].focus[0], ROOMS[FROM].focus[1], ROOMS[FROM].focus[2]);
+        camera.position.copy(camEye);
+        camera.lookAt(camLook);
+        goTo(start);
+      } else if (fresh) {
+        room = null;
+        camEye.set(4.8, EYE, 1.15);
+        camLook.set(4.8, 1.30, 4.2);
+        camera.position.copy(camEye);
+        camera.lookAt(camLook);
+        directWalk(start);
+      } else {
+        room = start;
+        camEye.set(ROOMS[start].eye[0], EYE, ROOMS[start].eye[1]);
+        camLook.set(ROOMS[start].focus[0], ROOMS[start].focus[1], ROOMS[start].focus[2]);
+        camera.position.copy(camEye);
+        camera.lookAt(camLook);
+      }
+      requestAnimationFrame(() => document.body.classList.add("ready"));
+      watchNav();
+      return;
+    }
     if (playIntro) {
       /* walk in through the front door, then on to the room of the open section */
       try { sessionStorage.setItem("qnIntroSeen", INTRO); } catch (e) {}
@@ -1344,8 +1405,9 @@ let lastNow = performance.now();
 function frame(now) {
   if (!visible) { lastNow = now; requestAnimationFrame(frame); return; }
   const t = (now - t0) / 1000;
-  const dt = Math.min(0.05, (now - lastNow) / 1000);
+  const dt = Math.min(0.6, (now - lastNow) / 1000);   // real time: the walk must keep its duration even on slow frames
   lastNow = now;
+  if (cineAt && now - cineAt > 12000) cine(false);   // a lost walk must never trap the interface
   if (MODE === "rooms") updateRooms(t, dt);
   else placeDollhouse(t);
 
@@ -1401,6 +1463,17 @@ if (reduce) {
 new IntersectionObserver(entries => { visible = entries[0].isIntersecting; }, { threshold: 0.05 }).observe(document.body);
 document.addEventListener("visibilitychange", () => { visible = !document.hidden; });
 addEventListener("resize", resize);
+
+/* debug hook for automated QA */
+window.__qnLive = {
+  get walk() { return walk ? { to: walk.to, t: +walk.t.toFixed(2), dur: +walk.dur.toFixed(2), intro: !!walk.intro } : null; },
+  get room() { return room; },
+  get visible() { return visible; },
+  get booting() { return booting; },
+  get cineAt() { return +cineAt.toFixed(0); },
+  get parentCine() { try { return window.parent.document.documentElement.classList.contains("qn-cine"); } catch (e) { return null; } },
+  get cam() { try { return camera.position.toArray().map(n => +n.toFixed(2)); } catch (e) { return null; } },
+};
 </script>
 </body>
 </html>

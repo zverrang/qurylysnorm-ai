@@ -83,8 +83,8 @@ code{background:rgba(217,164,91,.10);color:#E9C98F;border-radius:6px}
 .stApp:has([data-testid="stForm"]) [data-testid="stElementContainer"]:has([data-testid="stIFrame"]){
   height:auto!important;flex:0 0 auto!important;margin-top:-16px}
 .stApp:has([data-testid="stForm"]) [data-testid="stIFrame"]{
-  display:block;width:100vw;max-width:100vw;height:clamp(400px,66vh,700px)!important;
-  margin:0 0 0 calc(50% - 50vw);border:0;background:#0B0A09}
+  display:block;width:100%;max-width:100%;height:clamp(400px,66vh,700px)!important;
+  margin:0;border:0;background:#0B0A09;border-radius:18px}
 @keyframes qnRise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
 
 /* --- login card --- */
@@ -125,18 +125,52 @@ code{background:rgba(217,164,91,.10);color:#E9C98F;border-radius:6px}
   box-shadow:0 8px 20px -12px rgba(217,164,91,.9)}
 .qn-rule{height:1px;background:var(--qn-line);margin:6px 0 22px}
 
-/* --- 3D tour band on the working page --- */
-[data-testid="stElementContainer"]:has([data-testid="stIFrame"][src*="tour3d"]){
-  height:auto!important;flex:0 0 auto!important;margin:4px 0 18px}
-[data-testid="stIFrame"][src*="tour3d"]{
-  display:block;width:100%!important;max-width:100%;height:clamp(260px,38vh,400px)!important;
-  margin:0;border:1px solid var(--qn-line);border-radius:16px;background:#0B0A09;
-  box-shadow:0 40px 90px -60px #000,0 0 0 1px rgba(217,164,91,.06) inset;
-  pointer-events:none;animation:qnRise .7s cubic-bezier(.2,.7,.2,1) both}
-@media (max-width:900px){
-  [data-testid="stIFrame"][src*="tour3d"]{height:clamp(220px,30vh,300px)!important;border-radius:12px}
-}
-@media (prefers-reduced-motion: reduce){[data-testid="stIFrame"][src*="tour3d"]{animation:none}}
+/* --- full-screen 3D scene behind the working page --- */
+/* the scene iframe is fixed inside the app's own stacking context: scene (1) < veil (2) < interface (3) */
+[data-testid="stElementContainer"]:has([data-testid="stIFrame"][src*="scene=live"]){
+  position:fixed!important;left:0;top:0;width:100vw;height:100vh;z-index:1;margin:0!important;
+  padding:0!important;flex:0 0 auto!important;pointer-events:none}
+[data-testid="stIFrame"][src*="scene=live"]{
+  width:100vw!important;height:100vh!important;max-width:none!important;
+  border:0;border-radius:0;background:#0B0A09;pointer-events:none}
+
+/* the room stays as a dim backdrop: a veil above the scene, the interface above the veil */
+html:has([data-testid="stIFrame"][src*="scene=live"]) .stApp{background:transparent!important}
+html:has([data-testid="stIFrame"][src*="scene=live"]) [data-testid="stMain"]{position:relative}
+html:has([data-testid="stIFrame"][src*="scene=live"]) [data-testid="stMain"]::before{
+  content:"";position:fixed;inset:0;z-index:2;pointer-events:none;
+  background-color:rgba(11,10,9,.85);
+  background-image:
+    radial-gradient(1100px 560px at 82% -12%, rgba(217,164,91,.10), transparent 62%),
+    radial-gradient(900px 520px at 0% 108%, rgba(129,135,150,.08), transparent 60%);
+  -webkit-backdrop-filter:blur(3px) saturate(115%);backdrop-filter:blur(3px) saturate(115%);
+  transition:opacity .45s ease}
+html:has([data-testid="stIFrame"][src*="scene=live"]) [data-testid="stElementContainer"]:not(:has([data-testid="stIFrame"][src*="scene=live"])){
+  position:relative;z-index:3}
+html:has([data-testid="stIFrame"][src*="scene=live"]) [data-testid="stHeader"]{z-index:5}
+html:has([data-testid="stIFrame"][src*="scene=live"]) [data-testid="stSidebar"]{z-index:5}
+
+/* the camera travels between rooms: every control steps aside, the flat fills the screen */
+html.qn-cine [data-testid="stMain"]::before{opacity:0}
+html.qn-cine [data-testid="stElementContainer"]:not(:has([data-testid="stIFrame"][src*="scene=live"])){
+  opacity:0!important;pointer-events:none!important;transition:opacity .3s ease}
+html.qn-cine [data-testid="stHeader"],html.qn-cine [data-testid="stSidebar"]{
+  opacity:0!important;pointer-events:none!important}
+@media (prefers-reduced-motion: reduce){
+  html:has([data-testid="stIFrame"][src*="scene=live"]) [data-testid="stMain"]::before{transition:none}}
+
+/* --- the entrance door screen, right after the password --- */
+[data-testid="stElementContainer"]:has([data-testid="stIFrame"][src*="entrance"]){
+  position:fixed!important;left:0;top:0;width:100vw;height:100vh;z-index:60;margin:0!important;
+  padding:0!important;flex:0 0 auto!important}
+[data-testid="stIFrame"][src*="entrance"]{
+  width:100vw!important;height:100vh!important;max-width:none!important;
+  border:0;border-radius:0;background:#070605}
+html:has([data-testid="stIFrame"][src*="entrance"]) .stApp{background:#070605!important}
+html:has([data-testid="stIFrame"][src*="entrance"]) [data-testid="stHeader"],
+html:has([data-testid="stIFrame"][src*="entrance"]) [data-testid="stSidebar"],
+html:has([data-testid="stIFrame"][src*="entrance"]) [data-testid="stToolbar"]{display:none!important}
+.st-key-door_enter{display:none!important}
 
 /* --- controls --- */
 [data-testid="stBaseButton-primary"],[data-testid="stBaseButton-primaryFormSubmit"]{
@@ -328,7 +362,6 @@ ss.setdefault("user", None)
 ss.setdefault("chat", [])
 ss.setdefault("questions", [])
 ss.setdefault("view", "check")
-ss.setdefault("tour_from", None)
 ss.setdefault("building", "apartment")
 ss.setdefault("klass", 2)
 ss.setdefault("pmode", "plan")
@@ -420,16 +453,22 @@ def logout() -> None:
 # logins are lower-case; UPPER_CASE names under [users] are settings pasted below the section by mistake
 users = {k: v for k, v in dict(secret("users", {}) or {}).items() if not k.isupper()}
 
+# login -> door -> app. The password opens the entrance screen; the door itself is the way in.
+ss.setdefault("stage", "login")
+
 if not ss.user:
     token = st.query_params.get("s")
     who = store.user_for(token)
     if who and (who in users or (not users and who.startswith("guest-"))):
         ss.user, ss.token = who, token
+        ss.stage = "app"                    # a link that carries a session token goes straight to the work
         restore(who)
     elif not users:  # an open app: every browser link gets its own history
         start_session("guest-" + pysecrets.token_hex(4))
+        ss.stage = "app"
 
 if users and not ss.user:
+    ss.stage = "login"
     with st.sidebar:
         ss.lang = st.radio(t(ss.lang, "lang"), ["kk", "ru"], index=["kk", "ru"].index(ss.lang),
                            format_func=lambda x: {"kk": "Қазақша", "ru": "Русский"}[x], horizontal=True)
@@ -445,12 +484,32 @@ if users and not ss.user:
             if stored and auth.check(p, stored):
                 start_session(name)
                 restore(name, keep_lang=True)
-                ss.hero_intro = pysecrets.token_hex(4)   # first render walks in; a new token on every login
+                ss.stage = "door"                     # the entrance screen: the visitor has to open the door
+                ss.boot = pysecrets.token_hex(4)      # a fresh token makes the camera walk in after the door
                 st.rerun()
             st.error(t(L, "login_bad"))
     st.stop()
 
+if ss.stage == "door":
+    st_iframe(f"app/static/entrance.html?lang={ss.lang}", height=1, scrolling=False)
+    # the door scene presses this hidden button (same origin) when the visitor opens the door
+    if st.button("door-enter", key="door_enter"):
+        ss.stage = "app"
+        ss.boot = pysecrets.token_hex(4)
+        st.rerun()
+    st.stop()
+
+if ss.stage == "login":   # a restored session that never asked for the door
+    ss.stage = "app"
+
 L = ss.lang
+
+# the flat itself: one full-screen scene that stays behind the interface and is driven by the tabs
+_tour_from = ss.get("tour_from")
+st_iframe(f"app/static/tour3d.html?scene=live&lang={L}&boot={ss.get('boot', '')}"
+          + (f"&from={_tour_from}" if _tour_from else ""), height=1, scrolling=False)
+ss.tour_from = None
+
 gemini_key = str(secret("GEMINI_API_KEY", "") or "").strip().strip("\"'").strip()  # a pasted key may carry spaces or quotes
 
 if not gemini_key:
@@ -521,14 +580,7 @@ NAV = {"check": "◰", "history": "◷", "chat": "✦", "base": "▤"}
 st.segmented_control("nav", VIEWS, format_func=lambda v: f"{NAV[v]}  {t(L, 'nav_' + v)}", key="nav", on_change=_on_nav,
                      required=True, label_visibility="collapsed")
 
-# the flat as a live room band: the section you are in is the room the camera walks into
-tour_from = ss.get("tour_from")
-tour_intro = ss.get("hero_intro") or ""
-st_iframe(f"app/static/tour3d.html?scene=rooms&lang={L}"
-          + (f"&intro={tour_intro}" if tour_intro else "")
-          + (f"&from={tour_from}" if tour_from else ""),
-          height=340, scrolling=False)
-ss.tour_from = None
+# the section control drives the camera: tour3d watches these four buttons and walks the flat itself
 st.markdown("<div class='qn-rule'></div>", unsafe_allow_html=True)
 
 

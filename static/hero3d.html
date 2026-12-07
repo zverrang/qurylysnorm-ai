@@ -515,12 +515,10 @@ function updateScan(t) {
   }
 }
 
-/* ---------- camera: slow dollhouse orbit ---------- */
+/* ---------- camera: perpetual dollhouse turntable ---------- */
 const CENTER = new THREE.Vector3(5.2, 0.9, 3.6);
-const START = { r: 13.5, phi: 0.18, theta: 0.58 };
-const END = { r: 15.6, phi: 0.78, theta: 0.3 };
+const ORBIT = { r: 15.6, phi: 0.78, theta: 0.30, speed: 0.16 };   // speed is rad/s: one turn ≈ 39 s
 const LOOK = { dx: -3.1, dy: 0.95 };
-const DUR = 7.5;
 
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const target = { x: 0, y: 0 }, pointer = { x: 0, y: 0 };   // the camera follows the mouse through a soft spring, never jumps
@@ -553,11 +551,9 @@ resize();
 const pos = new THREE.Vector3();
 const look = new THREE.Vector3();
 function place(t) {
-  const k = smooth(Math.min(t / DUR, 1));
-  const r = lerp(START.r, END.r, k) * (1 + 0.32 * narrow);
-  const phi = lerp(START.phi, END.phi, k) + pointer.y * 0.045 * k;
-  const drift = Math.sin(Math.max(0, t - DUR) * 0.13) * 0.16;
-  const theta = lerp(START.theta, END.theta, k) + drift * k + pointer.x * 0.10 * k;
+  const r = ORBIT.r * (1 + 0.32 * narrow);
+  const phi = ORBIT.phi + pointer.y * 0.05;
+  const theta = ORBIT.theta + t * ORBIT.speed + pointer.x * 0.12;
   const sp = Math.sin(phi);
   pos.set(CENTER.x + r * sp * Math.sin(theta), CENTER.y + r * Math.cos(phi), CENTER.z + r * sp * Math.cos(theta));
   look.set(CENTER.x + LOOK.dx * (1 - narrow), CENTER.y - lerp(LOOK.dy, -2.6, narrow), CENTER.z - 0.25);
@@ -580,7 +576,7 @@ function frame(now) {
 }
 
 if (reduce) {
-  place(DUR);
+  place(0);
   updateScan(SCAN_START + SCAN_DUR + 1);
   for (let i = 0; i < 80; i++) updateScan(SCAN_START + SCAN_DUR + 1);
   renderer.render(scene, camera);
