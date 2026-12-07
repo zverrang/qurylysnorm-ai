@@ -1190,6 +1190,31 @@ let camLook = new THREE.Vector3(ROOMS.study.focus[0], ROOMS.study.focus[1], ROOM
 let roll = 0;
 let walk = null;
 let queued = null;
+
+/* motion smoothing: shared temps (no per-frame allocations) and a hard cap on the turn rate */
+const _tgt = new THREE.Vector3(), _eye = new THREE.Vector3(), _v0 = new THREE.Vector3(), _v1 = new THREE.Vector3();
+const _tmp = new THREE.Vector3(), _qFull = new THREE.Quaternion(), _qStep = new THREE.Quaternion();
+const prevDir = new THREE.Vector3(0, 0, -1);
+const MAX_TURN = 1.45;          // rad/s ≈ 83°/s — the head never snaps faster than this
+const LOOK_DIST = 3.0;          // the look point sits 3 m ahead, so small steps never swing the view
+let maxTurn = 0;
+let prevValid = false;
+
+function turnTowards(target, damping, dt) {
+  const dist = camEye.distanceTo(camLook);
+  _v0.copy(camLook).sub(camEye).normalize();
+  _tmp.copy(camLook).lerp(target, damping);
+  _v1.copy(_tmp).sub(camEye).normalize();
+  const ang = _v0.angleTo(_v1);
+  if (ang > 1e-6) {
+    _qFull.setFromUnitVectors(_v0, _v1);
+    _qStep.identity().slerp(_qFull, Math.min(1, (MAX_TURN * dt) / ang));
+    _v1.copy(_v0).applyQuaternion(_qStep);
+  } else {
+    _v1.copy(_v0);
+  }
+  camLook.copy(camEye).addScaledVector(_v1, LOOK_DIST);
+}
 const dots = document.querySelectorAll(".rooms i");
 const rname = document.getElementById("rname");
 const enterEl = document.getElementById("enter");
@@ -1355,6 +1380,7 @@ function goTo(to, intro = false) {
     walk = { curve, len, from, to, intro, t: 0, lookFrom,
              dur: Math.min(6, Math.max(2.4, len / 1.15)) };
   }
+  maxTurn = 0; prevValid = false;
   room = to;
   dots.forEach(d => d.classList.toggle("on", d.dataset.r === to));
   rname.textContent = ROOM_TXT[to][lang];
@@ -1375,6 +1401,7 @@ function directWalk(to) {
   const len = Math.max(1, curve.getLength());
   walk = { curve, len, from: room, to, intro: false, t: 0, lookFrom: camLook.clone(),
            dur: Math.min(6, Math.max(2.0, len / 1.15)) };
+  maxTurn = 0; prevValid = false;
   room = to;
   setHud(to);
   cine(true);
@@ -1422,7 +1449,9 @@ function updateRooms(t, dt) {
     const dist = u * walk.len;
     endK = smooth(clamp01((k - 0.84) / 0.16));
     const bob = Math.sin(dist / 0.86 * Math.PI) * 0.019 * (1 - endK) * moving;
-    camEye.set(p.x, EYE + bob, p.z);
+    /* a short position lag rounds off the sharp corners of the route: the camera never jerks sideways */
+    _eye.set(p.x, EYE + bob, p.z);
+    camEye.lerp(_eye, 1 - Math.exp(-dt * 16));
 
     /* look down the corridor, level with the eyes — a target right in front of the feet
        pointed the camera at the floor for the whole walk */
@@ -1431,9 +1460,8 @@ function updateRooms(t, dt) {
     const target = new THREE.Vector3(ahead.x, EYE + 0.04, ahead.z)
       .lerp(new THREE.Vector3(f[0], Math.max(f[1], 1.12), f[2]), endK);
     if (k < 0.85) target.y = Math.max(target.y, EYE - 0.03);   // never stare at the floor on the way
-    /* one continuous, time-damped turn: fast at the start (the previous shot looks low), calm later */
-    const lam = 1 - Math.exp(-dt * (walk.t < 0.7 ? 9 : 4.2));
-    camLook.lerp(target, lam);
+    /* damped AND rate-limited turn: the head swings at most ~83°/s, so no snappy rotations */
+    turnTowards(target, 1 - Math.exp(-dt * (walk.t < 0.7 ? 7.5 : 3.6)), dt);
     roll = Math.sin(dist / 0.86 * Math.PI * 0.5) * 0.0055 * (1 - endK) * moving;
 
     /* a slow pull-back of the lens in the middle of the route makes the move read as one take */
@@ -1441,9 +1469,6 @@ function updateRooms(t, dt) {
     if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
 
     if (k >= 1) {
-      const f2 = ROOMS[room].focus;
-      camEye.set(ROOMS[room].eye[0], EYE, ROOMS[room].eye[1]);
-      camLook.set(f2[0], f2[1], f2[2]);
       walk = null;
       rememberRoom(room);
       if (Math.abs(camera.fov - CAM_FOV) > 0.01) { camera.fov = CAM_FOV; camera.updateProjectionMatrix(); }
@@ -1453,15 +1478,38 @@ function updateRooms(t, dt) {
     }
   } else if (!booting && room) {
     const b = ROOMS[room], f = b.focus;
-    camEye.set(b.eye[0] + Math.sin(t * 0.33) * 0.014, EYE + Math.sin(t * 0.85) * 0.007,
-               b.eye[1] + Math.cos(t * 0.29) * 0.014);
-    camLook.set(f[0] + Math.sin(t * 0.19) * 0.07, f[1] + Math.sin(t * 0.27) * 0.025,
-                f[2] + Math.cos(t * 0.23) * 0.07);
+    _eye.set(b.eye[0] + Math.sin(t * 0.33) * 0.014, EYE + Math.sin(t * 0.85) * 0.007,
+             b.eye[1] + Math.cos(t * 0.29) * 0.014);
+    camEye.lerp(_eye, 1 - Math.exp(-dt * 2.4));
+    _tgt.set(f[0] + Math.sin(t * 0.19) * 0.07, f[1] + Math.sin(t * 0.27) * 0.025,
+             f[2] + Math.cos(t * 0.23) * 0.07);
+    turnTowards(_tgt, 1 - Math.exp(-dt * 2.0), dt);
     roll = Math.sin(t * 0.45) * 0.0035;
   }
   camera.position.copy(camEye);
+  /* absolute guarantee: whatever moved this frame, the view may not turn faster than MAX_TURN */
+  _v1.copy(camLook).sub(camEye).normalize();
+  if (prevValid) {
+    const ang = prevDir.angleTo(_v1);
+    const cap = MAX_TURN * dt;
+    if (ang > cap && ang > 1e-6) {
+      _qFull.setFromUnitVectors(prevDir, _v1);
+      _qStep.identity().slerp(_qFull, cap / ang);
+      _v1.copy(prevDir).applyQuaternion(_qStep);
+      camLook.copy(camEye).addScaledVector(_v1, LOOK_DIST);
+    }
+  }
   camera.lookAt(camLook);
   if (roll) camera.rotateZ(roll);
+
+  /* telemetry: how fast the view direction is turning (deg/s); the very first frame is meaningless */
+  camera.getWorldDirection(_v0);
+  if (!prevValid) { prevDir.copy(_v0); prevValid = true; }
+  else if (dt > 1e-3) {
+    const rate = (_v0.angleTo(prevDir) / dt) * 180 / Math.PI;
+    if (rate > maxTurn) maxTurn = rate;
+    prevDir.copy(_v0);
+  }
 }
 
 /* nav -> room: the app's section control is client-side enough for us to read it from the parent page */
@@ -1724,6 +1772,8 @@ addEventListener("resize", resize);
 /* debug hook for automated QA */
 window.__qnLive = {
   get boots() { return boots; },
+  get maxTurn() { return +maxTurn.toFixed(0); },
+  resetTurn: () => { maxTurn = 0; prevValid = false; },
   get pitch() { const d = new THREE.Vector3(); camera.getWorldDirection(d); return +(Math.asin(Math.max(-1, Math.min(1, d.y))) * 180 / Math.PI).toFixed(1); },
   artUrl: () => artC.image.toDataURL("image/png"),
   get fov() { return +camera.fov.toFixed(2); },
