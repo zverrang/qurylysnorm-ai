@@ -194,6 +194,7 @@ code{background:rgba(217,164,91,.10);color:#E9C98F;border-radius:6px}
 
 /* --- history --- */
 .qn-hist b{font-size:16px;color:var(--qn-ink)}
+[data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .qn-card) [data-testid="stImage"] img{max-height:200px;object-fit:contain}
 .qn-hist .qn-meta{display:block;margin:2px 0 8px}
 .qn-hist .sum{font-size:13.5px;color:var(--qn-muted);margin-top:8px;line-height:1.5}
 .qn-tag{display:inline-block;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:700;margin:2px 4px 2px 0;
@@ -369,8 +370,8 @@ if users and not ss.user:
     st.stop()
 
 L = ss.lang
-gemini_key = secret("GEMINI_API_KEY", "")
-xai_key = secret("XAI_API_KEY", "")
+gemini_key = str(secret("GEMINI_API_KEY", "") or "").strip().strip("\"'").strip()  # a pasted key may carry spaces or quotes
+xai_key = str(secret("XAI_API_KEY", "") or "").strip().strip("\"'").strip()
 
 if not (gemini_key or xai_key):
     st.error(t(L, "no_key"))
