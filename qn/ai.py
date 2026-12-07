@@ -10,6 +10,15 @@ from typing import Iterator
 import numpy as np
 
 
+def _detail(e: Exception) -> str:
+    body = ""
+    try:
+        body = e.response.text  # an HTTP error of the SDK: the body says why
+    except Exception:
+        pass
+    return (body or str(e))[:400]
+
+
 class AI:
     def __init__(self, providers: dict, order: list[str], embedder=None):
         """providers: {"Gemini": LLM, "Grok": GrokLLM}; order: names, the chosen one first; embedder: a Gemini LLM or None."""
@@ -37,7 +46,7 @@ class AI:
                 return out
             except Exception as e:  # busy, out of quota, bad key: the next provider
                 last = e
-                msg = f"{name}: {e.__class__.__name__}: {str(e)[:220]}"
+                msg = f"{name}: {e.__class__.__name__}: {_detail(e)}"
                 if msg not in self.failed:
                     self.failed.append(msg)
         raise last if last else RuntimeError("no AI provider configured")

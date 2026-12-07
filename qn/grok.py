@@ -55,6 +55,16 @@ def _content(contents) -> list[dict]:
     return [{"role": "user", "content": parts}]
 
 
+def detail(e: Exception) -> str:
+    """The status and the body xAI sent: the SDK message alone is often just «Error code: 400»."""
+    body = ""
+    try:
+        body = e.response.text  # type: ignore[attr-defined]
+    except Exception:
+        pass
+    return f"{getattr(e, 'status_code', '')} {body or e}".strip()[:400]
+
+
 class GrokLLM:
     name = "Grok"
 
@@ -114,8 +124,11 @@ class GrokLLM:
 
         try:
             resp = self._with_fallback(strict)
-        except BadRequestError:
-            resp = self._with_fallback(loose)
+        except BadRequestError as e1:
+            try:
+                resp = self._with_fallback(loose)
+            except BadRequestError as e2:
+                raise RuntimeError(f"strict: {detail(e1)} | json_object: {detail(e2)}") from e2
         text = resp.output_text.strip()
         if text.startswith("```"):
             text = text.strip("`").removeprefix("json").strip()
