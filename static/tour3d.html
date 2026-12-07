@@ -1285,8 +1285,13 @@ const v3 = ([x, z]) => new THREE.Vector3(x, EYE, z);
 
 function setHud(r) {
   room = r;
-  try { sessionStorage.setItem("qnLastRoom", r); } catch (e) {}
   hudOnly(r);
+}
+
+/* the room we are actually standing in: remembered only once the camera has arrived,
+   so a frame that Streamlit re-creates still walks from the right room instead of cutting */
+function rememberRoom(r) {
+  try { sessionStorage.setItem("qnLastRoom", r); } catch (e) {}
 }
 function hudOnly(r) {
   dots.forEach(d => d.classList.toggle("on", d.dataset.r === r));
@@ -1415,16 +1420,20 @@ function updateRooms(t, dt) {
     }
     const p = walk.curve.getPointAt(u);
     const dist = u * walk.len;
-    endK = smooth(clamp01((k - 0.72) / 0.28));
+    endK = smooth(clamp01((k - 0.84) / 0.16));
     const bob = Math.sin(dist / 0.86 * Math.PI) * 0.019 * (1 - endK) * moving;
     camEye.set(p.x, EYE + bob, p.z);
 
-    const ahead = walk.curve.getPointAt(Math.min(1, u + 0.05));
+    /* look down the corridor, level with the eyes — a target right in front of the feet
+       pointed the camera at the floor for the whole walk */
+    const ahead = walk.curve.getPointAt(Math.min(1, u + 0.14));
     const f = ROOMS[walk.to].focus;
-    const target = new THREE.Vector3(ahead.x, EYE - 0.15, ahead.z)
-      .lerp(new THREE.Vector3(f[0], f[1], f[2]), endK);
-    /* one continuous, time-damped turn towards the target: no snap when the route starts or retargets */
-    camLook.lerp(target, 1 - Math.exp(-dt * 4.2));
+    const target = new THREE.Vector3(ahead.x, EYE + 0.04, ahead.z)
+      .lerp(new THREE.Vector3(f[0], Math.max(f[1], 1.12), f[2]), endK);
+    if (k < 0.85) target.y = Math.max(target.y, EYE - 0.03);   // never stare at the floor on the way
+    /* one continuous, time-damped turn: fast at the start (the previous shot looks low), calm later */
+    const lam = 1 - Math.exp(-dt * (walk.t < 0.7 ? 9 : 4.2));
+    camLook.lerp(target, lam);
     roll = Math.sin(dist / 0.86 * Math.PI * 0.5) * 0.0055 * (1 - endK) * moving;
 
     /* a slow pull-back of the lens in the middle of the route makes the move read as one take */
@@ -1436,6 +1445,7 @@ function updateRooms(t, dt) {
       camEye.set(ROOMS[room].eye[0], EYE, ROOMS[room].eye[1]);
       camLook.set(f2[0], f2[1], f2[2]);
       walk = null;
+      rememberRoom(room);
       if (Math.abs(camera.fov - CAM_FOV) > 0.01) { camera.fov = CAM_FOV; camera.updateProjectionMatrix(); }
       showEnter(false);
       cine(false);
@@ -1484,6 +1494,7 @@ function watchNav() {
       if (!group || group.querySelectorAll("button").length !== VIEW_ROOMS.length) return;
       if (btn.getAttribute("aria-checked") === "true") return;      // same section: nothing to walk
       if (walk) return;
+      rememberRoom(room);
       cineAt = performance.now();
       doc.documentElement.classList.add("qn-cine");
     }, true);
@@ -1600,6 +1611,7 @@ if (MODE === "rooms" && !reduce) {
         if (rendered && livePending) { const fn = livePending; livePending = null; setTimeout(fn, 60); }
       } else {
         room = start;
+        rememberRoom(start);
         camEye.set(ROOMS[start].eye[0], EYE, ROOMS[start].eye[1]);
         camLook.set(ROOMS[start].focus[0], ROOMS[start].focus[1], ROOMS[start].focus[2]);
         camera.position.copy(camEye);
@@ -1712,6 +1724,7 @@ addEventListener("resize", resize);
 /* debug hook for automated QA */
 window.__qnLive = {
   get boots() { return boots; },
+  get pitch() { const d = new THREE.Vector3(); camera.getWorldDirection(d); return +(Math.asin(Math.max(-1, Math.min(1, d.y))) * 180 / Math.PI).toFixed(1); },
   artUrl: () => artC.image.toDataURL("image/png"),
   get fov() { return +camera.fov.toFixed(2); },
   pick: (nx, ny) => {
