@@ -618,8 +618,11 @@ with top_r:
         for err in errors:
             st.caption(f"⚠ {err}")
         if users:
-            st.button(t(L, "logout"), on_click=logout, use_container_width=True)
+            st.button(t(L, "logout"), on_click=logout, use_container_width=True, key="logout_pop")
     st.markdown(f"<p class='qn-saved'>↻ {html.escape(t(L, 'saved_note'))}</p>", unsafe_allow_html=True)
+    if users:
+        # a visible way out of the account: the one inside the settings popover is easy to miss
+        st.button("⎋  " + t(L, "logout"), on_click=logout, use_container_width=True, key="logout_top")
 
 ss.nav = ss.view
 NAV = {"check": "◰", "history": "◷", "chat": "✦", "base": "▤"}
