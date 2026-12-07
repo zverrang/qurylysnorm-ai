@@ -1,4 +1,4 @@
-"""QurylysNorm AI — checks a floor plan against the building codes of Kazakhstan (ҚН/СП).
+﻿"""QurylysNorm AI — checks a floor plan against the building codes of Kazakhstan (ҚН/СП).
 
 Linked functions in one scenario:
   1. the plan is read by a Vision LLM (rooms, corridors, sizes);
@@ -46,7 +46,8 @@ VIEWS = ["check", "history", "chat", "base"]
 VIEW_ROOMS = {"check": "study", "history": "bedroom", "chat": "living", "base": "dining"}
 ORDER = {"fail": 0, "warn": 1, "ok": 2, "no_norm": 3}
 
-st.set_page_config(page_title="QurylysNorm AI", page_icon=str(ROOT / "assets" / "icon.png"), layout="wide")
+st.set_page_config(page_title="QurylysNorm AI", page_icon=str(ROOT / "assets" / "icon.png"), layout="wide",
+                   initial_sidebar_state="collapsed")   # the language panel stays out of the way by default
 
 st.markdown("""
 <style>
@@ -698,7 +699,7 @@ def topics_by_element(findings: list[dict]) -> dict:
     return out
 
 
-def plan3d_src(rec: dict, imgs: dict) -> str:
+def plan3d_src(rec: dict, imgs: dict, furn: bool = True) -> str:
     """The checked plan as a 3D model (static/plan3d.html); the rooms and their status travel in the URL hash."""
     w, h = img_size(imgs["plan"])
     reading = PlanReading.model_validate(rec["reading"])
@@ -722,7 +723,7 @@ def plan3d_src(rec: dict, imgs: dict) -> str:
     texts = {**STATUS[L], "none": t(L, "p3d_none"), "before": t(L, "was"), "after": t(L, "now"),
              "hint": t(L, "p3d_hint"), "empty": t(L, "p3d_empty")}
     data = json.dumps({"aspect": round(w / h, 3), "t": texts, "rooms": rooms}, ensure_ascii=False, separators=(",", ":"))
-    return "app/static/plan3d.html#" + quote(data, safe="")
+    return "app/static/plan3d.html" + ("" if furn else "?furn=0") + "#" + quote(data, safe="")
 
 
 def jpeg_b64(png: bytes, max_w: int = 1500) -> str:
@@ -940,7 +941,9 @@ if ss.view == "check":
                                  format_func=lambda m: "◰  " + t(L, "view_plan") if m == "plan" else "⬢  " + t(L, "view_3d"),
                                  on_change=lambda: ss.update(pmode=ss.f_pmode))
             if ss.pmode == "3d":
-                st_iframe(plan3d_src(rec, ss.imgs), height=480, scrolling=False)
+                ss.p3d_furn = st.toggle(t(L, "p3d_furn"), value=ss.get("p3d_furn", True), key="p3d_furn_w",
+                                        help=t(L, "p3d_furn_help"))
+                st_iframe(plan3d_src(rec, ss.imgs, ss.p3d_furn), height=480, scrolling=False)
             else:
                 st.image(ss.imgs.get("marked") or ss.imgs["plan"], use_container_width=True)
             st.markdown(kpis(rec["counts"], a=anim), unsafe_allow_html=True)

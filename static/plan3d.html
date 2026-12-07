@@ -126,6 +126,89 @@ const rooms = D.rooms.map((r, i) => {
            fy: 0.012 + i * 0.006, rise: 0 };   // each floor at its own height: overlapping boxes never flicker
 });
 
+/* ---------- windows, doors and furniture ---------- */
+const FURN_ON = new URLSearchParams(location.search).get("furn") !== "0";
+const glassMat = new THREE.MeshStandardMaterial({ color: "#a9d6ea", roughness: .12, metalness: .25, transparent: true, opacity: .55, emissive: "#7fb8d8", emissiveIntensity: .35 });
+const doorMat = new THREE.MeshStandardMaterial({ color: "#7d5a3a", roughness: .62 });
+const frameMat = new THREE.MeshStandardMaterial({ color: "#efe7da", roughness: .7 });
+const softMat = new THREE.MeshStandardMaterial({ color: "#6d7f8c", roughness: .95 });
+const bedMat = new THREE.MeshStandardMaterial({ color: "#d9cfc0", roughness: .9 });
+const woodMat = new THREE.MeshStandardMaterial({ color: "#8a6a45", roughness: .65 });
+const bathMat = new THREE.MeshStandardMaterial({ color: "#e8e5df", roughness: .35 });
+
+function slab(w, h, d, mat, x, y, z, parent) {
+  const m = new THREE.Mesh(unit, mat);
+  m.scale.set(w, h, d);
+  m.position.set(x, y, z);
+  m.castShadow = true; m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+
+/* the outer walls of the whole plan get windows, the shared ones get doors — always visible */
+const bounds = rooms.reduce((b, r) => {
+  const x0 = r.a.cx - r.a.w / 2, x1 = r.a.cx + r.a.w / 2, z0 = r.a.cz - r.a.d / 2, z1 = r.a.cz + r.a.d / 2;
+  return { x0: Math.min(b.x0, x0), x1: Math.max(b.x1, x1), z0: Math.min(b.z0, z0), z1: Math.max(b.z1, z1) };
+}, { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 });
+
+rooms.forEach(room => {
+  const w = room.a.w, d = room.a.d;
+  const deco = new THREE.Group();
+  room.g.add(deco);
+  room.deco = deco;
+  const openings = new THREE.Group();
+  const furniture = new THREE.Group();
+  deco.add(openings, furniture);
+
+  const near = (a, b) => Math.abs(a - b) < 0.06;
+  const sides = [
+    { outer: near(room.a.cz - d / 2, bounds.z0), ax: "z", s: -1 },
+    { outer: near(room.a.cz + d / 2, bounds.z1), ax: "z", s: 1 },
+    { outer: near(room.a.cx + w / 2, bounds.x1), ax: "x", s: 1 },
+    { outer: near(room.a.cx - w / 2, bounds.x0), ax: "x", s: -1 },
+  ];
+  for (const side of sides) {
+    if (side.outer) {
+      const len = (side.ax === "z" ? w : d) * 0.42, h = HWALL * 0.42, y = HWALL * 0.58;
+      if (side.ax === "z") {
+        slab(len, h, TW * 1.6, glassMat, 0, y, side.s * (d / 2), openings);
+        slab(len + 0.1, 0.04, TW * 2.2, frameMat, 0, y - h / 2 - 0.02, side.s * (d / 2), openings);
+      } else {
+        slab(TW * 1.6, h, len, glassMat, side.s * (w / 2), y, 0, openings);
+        slab(TW * 2.2, 0.04, len + 0.1, frameMat, side.s * (w / 2), y - h / 2 - 0.02, 0, openings);
+      }
+    } else {
+      const len = Math.min(0.95, (side.ax === "z" ? w : d) * 0.32), h = HWALL * 0.72;
+      if (side.ax === "z") slab(len, h, 0.05, doorMat, 0, h / 2, side.s * (d / 2), openings);
+      else slab(0.05, h, len, doorMat, side.s * (w / 2), h / 2, 0, openings);
+    }
+  }
+
+  const nm = String(room.r.n || "").toLowerCase();
+  if (/спаль|жатын|bed/.test(nm)) {
+    slab(w * 0.5, 0.16, d * 0.42, bedMat, 0, 0.1, d * 0.02, furniture);
+    slab(w * 0.52, 0.3, 0.06, woodMat, 0, 0.16, -d * 0.19, furniture);
+  } else if (/қонақ|гостин|living|зал/.test(nm)) {
+    slab(w * 0.5, 0.14, d * 0.24, softMat, 0, 0.1, d * 0.16, furniture);
+    slab(w * 0.5, 0.22, 0.07, softMat, 0, 0.16, d * 0.29, furniture);
+    slab(w * 0.24, 0.04, d * 0.16, woodMat, 0, 0.32, -d * 0.06, furniture);
+  } else if (/каб|study|жұмыс|офис/.test(nm)) {
+    slab(w * 0.42, 0.05, d * 0.2, woodMat, 0, 0.34, -d * 0.14, furniture);
+    slab(w * 0.16, 0.34, d * 0.16, softMat, 0, 0.17, d * 0.06, furniture);
+  } else if (/ас|кух|kitchen/.test(nm)) {
+    slab(w * 0.62, 0.08, d * 0.18, woodMat, 0, 0.34, -d * 0.28, furniture);
+    slab(w * 0.2, 0.05, d * 0.18, bathMat, w * 0.16, 0.4, -d * 0.28, furniture);
+  } else if (/сан|bath|ванн|туалет/.test(nm)) {
+    slab(w * 0.28, 0.16, d * 0.26, bathMat, -w * 0.18, 0.1, -d * 0.2, furniture);
+    slab(w * 0.2, 0.1, d * 0.2, bathMat, w * 0.2, 0.06, d * 0.2, furniture);
+  } else {
+    slab(w * 0.24, 0.04, d * 0.2, woodMat, 0, 0.32, 0, furniture);
+  }
+  furniture.visible = FURN_ON;
+  room.openings = openings;
+  room.furniture = furniture;
+});
+
 function layout(room, p) {
   const k = p;
   const cx = room.a.cx + (room.b.cx - room.a.cx) * k, cz = room.a.cz + (room.b.cz - room.a.cz) * k;
@@ -144,6 +227,7 @@ function layout(room, p) {
   ce.scale.set(TW + 0.02, 0.02, d - TW - 0.04); ce.position.set(cx + w / 2, cy, cz);
   cw.scale.set(TW + 0.02, 0.02, d - TW - 0.04); cw.position.set(cx - w / 2, cy, cz);
   room.top = new THREE.Vector3(cx, HWALL + 0.32, cz);
+  if (room.deco) room.deco.position.set(cx, room.fy + 0.02, cz);
   room.floor.scale.x *= 0.6 + 0.4 * Math.min(1, room.rise * 1.6); room.floor.scale.z *= 0.6 + 0.4 * Math.min(1, room.rise * 1.6);
   room.floorMat.color.lerpColors(room.c1, room.c2, k);
   room.floorMat.emissive.copy(room.floorMat.color);
@@ -273,7 +357,9 @@ function frame(now) {
   renderer.render(scene, camera);
 }
 requestAnimationFrame(frame);
-window.__qn3d = { rooms: rooms.length, hasAfter };
+window.__qn3d = { rooms: rooms.length, hasAfter, furn: FURN_ON,
+  furnVisible: rooms.some(r => r.furniture && r.furniture.visible),
+  openingMeshes: rooms.reduce((n, r) => n + (r.openings ? r.openings.children.length : 0), 0) };
 </script>
 </body>
 </html>
